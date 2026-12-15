@@ -45,7 +45,7 @@ impl OverlayColor {
 pub struct TextOptions;
 
 impl TextOptions {
-    pub const DATA_TEXT_SIZE: f32 = 24.0;
+    pub const DATA_TEXT_SIZE: FontSize = FontSize::Px(24.0);
 }
 
 pub struct UiPlugin;
@@ -69,7 +69,7 @@ impl Plugin for UiPlugin {
 }
 
 #[derive(Resource, Default, Clone, Copy, Eq, PartialEq, Debug)]
-enum MenuState {
+pub(crate) enum MenuState {
     Closed,
     #[default]
     Main,
@@ -97,7 +97,7 @@ pub fn configure_egui_fonts(
 
     font_defs.font_data.insert(
         "vt323".to_owned(),
-        Arc::new(egui::FontData::from_owned(bevy_font.data.to_vec())),
+        Arc::new(egui::FontData::from_owned(bevy_font.data.data().to_vec())),
     );
 
     font_defs
@@ -118,7 +118,7 @@ pub fn configure_egui_fonts(
 pub fn configure_egui_style(mut contexts: EguiContexts) {
     let ctx = contexts.ctx_mut().unwrap();
 
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
 
     style.text_styles = [
         (
@@ -151,7 +151,7 @@ pub fn configure_egui_style(mut contexts: EguiContexts) {
 
     style.visuals = visuals;
 
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 fn toggle_menu_hotkey(

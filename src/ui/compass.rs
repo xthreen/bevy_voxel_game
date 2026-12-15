@@ -92,20 +92,33 @@ fn update(
 
         // 4. Update the shader for all compass handles
         for handle in &handle_query {
-            if let Some(shader) = mat.get_mut(handle) {
-                let lerp_weight = 1.0 - (-10.0 * time.delta_secs()).exp();
+            let Some(dir) = mat.get(handle).map(|shader| shader.dir) else {
+                continue;
+            };
+            let lerp_weight = 1.0 - (-10.0 * time.delta_secs()).exp();
 
-                // 5. Standard linear lerp. No wrapping logic here!
-                shader.dir = shader.dir + (tracker.accumulated_yaw - shader.dir) * lerp_weight;
+            // 5. Standard linear lerp. No wrapping logic here!
+            let mut new_dir = dir + (tracker.accumulated_yaw - dir) * lerp_weight;
+            // Settle on the target once close, so the dial stops being written.
+            if (tracker.accumulated_yaw - new_dir).abs() < 1e-4 {
+                new_dir = tracker.accumulated_yaw;
+            }
 
-                // 6. Optional: floating point precision safety
-                // If a player spins in a circle 10,000 times, the float might lose precision.
-                // We shift both the target and the current visual dir back by TAU to stay near 0.
-                if tracker.accumulated_yaw.abs() > 1000.0 {
-                    let shift = (tracker.accumulated_yaw / TAU).floor() * TAU;
-                    tracker.accumulated_yaw -= shift;
-                    shader.dir -= shift;
-                }
+            // 6. Optional: floating point precision safety
+            // If a player spins in a circle 10,000 times, the float might lose precision.
+            // We shift both the target and the current visual dir back by TAU to stay near 0.
+            if tracker.accumulated_yaw.abs() > 1000.0 {
+                let shift = (tracker.accumulated_yaw / TAU).floor() * TAU;
+                tracker.accumulated_yaw -= shift;
+                new_dir -= shift;
+            }
+
+            // Writing through `get_mut` makes the material be prepared again,
+            // so only write when the dial moves.
+            if new_dir != dir
+                && let Some(mut shader) = mat.get_mut(handle)
+            {
+                shader.dir = new_dir;
             }
         }
     }

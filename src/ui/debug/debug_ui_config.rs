@@ -1,14 +1,12 @@
 use core::time::Duration;
 
 use bevy::{
-    asset::Handle,
     color::Color,
     ecs::{
-        component::Component,
         resource::Resource,
         system::{Res, ResMut},
     },
-    text::{Font, TextFont},
+    text::{FontSource, TextFont},
     transform::components::{GlobalTransform, Transform},
     utils::default,
 };
@@ -18,7 +16,7 @@ use crate::{
     ui::{OverlayColor, TextOptions},
 };
 
-#[derive(Resource, Component, Clone)]
+#[derive(Resource, Clone)]
 pub struct DebugUiConfig {
     pub text_config: TextFont,
     pub text_color: Color,
@@ -35,7 +33,7 @@ impl Default for DebugUiConfig {
     fn default() -> Self {
         Self {
             text_config: TextFont {
-                font: Handle::<Font>::default(),
+                font: FontSource::default(),
                 font_size: TextOptions::DATA_TEXT_SIZE,
                 ..default()
             },

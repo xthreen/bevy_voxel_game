@@ -85,8 +85,5 @@ pub fn setup(mut commands: Commands, config: Res<DebugUiConfig>) {
 }
 
 pub fn set_font(mut config: ResMut<DebugUiConfig>, fonts: Res<FontAssets>) {
-    config.text_config = TextFont {
-        font: fonts.vt323_regular.clone(),
-        ..default()
-    };
+    config.text_config.font = FontSource::Handle(fonts.vt323_regular.clone());
 }

@@ -20,6 +20,7 @@ pub fn update_camera_ui(
     if *elapsed < config.refresh_interval {
         return;
     }
+    *elapsed = 0.0;
 
     for entity in &query {
         let rot = config.transform.rotation.to_euler(EulerRot::YXZ);

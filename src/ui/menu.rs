@@ -30,9 +30,18 @@ fn render_menu_system(
 
     let ctx = contexts.ctx_mut().expect("Context should be available.");
 
+    // Dim the whole viewport behind the menu. Panels show inside a `Ui`, so the
+    // backdrop gets a root `Ui` of its own on the background layer.
+    let mut backdrop_ui = egui::Ui::new(
+        ctx.clone(),
+        "menu_backdrop".into(),
+        egui::UiBuilder::new()
+            .layer_id(egui::LayerId::background())
+            .max_rect(ctx.viewport_rect()),
+    );
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(egui::Color32::from_black_alpha(150)))
-        .show(ctx, |_| {});
+        .show(&mut backdrop_ui, |_| {});
 
     // The actual menu window
     egui::Window::new("System Menu")

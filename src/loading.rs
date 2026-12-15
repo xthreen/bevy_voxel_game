@@ -48,6 +48,6 @@ pub struct CompassMaterial {
 
 impl UiMaterial for CompassMaterial {
     fn fragment_shader() -> ShaderRef {
-        "shaders/compass.wgsl".into()
+        "shaders/compass.wesl".into()
     }
 }

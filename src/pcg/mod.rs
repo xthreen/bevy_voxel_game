@@ -8,7 +8,6 @@ mod height_map;
 mod noise_generator;
 mod spline_generator;
 mod world_noise;
-// mod world;
 
 use bevy::math::IVec3;
 
@@ -21,7 +20,6 @@ pub use column_data::ColumnData;
 pub use height_map::HeightMap;
 pub use noise_generator::NoiseGenerator;
 pub use spline_generator::SplineGenerator;
-// pub use world_noise::DisplayUi;
 pub use world_noise::WorldNoise;
 
 pub trait NoiseValue3D {

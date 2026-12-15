@@ -1,3 +1,7 @@
+// Not with `dev`: under `bevy/dynamic_linking` Bevy is a dylib that allocates
+// with the system allocator, and memory it allocates is freed by code inlined
+// into this binary, so a custom global allocator here frees foreign pointers.
+#[cfg(not(feature = "dev"))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

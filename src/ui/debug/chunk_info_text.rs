@@ -1,9 +1,7 @@
 use bevy::prelude::*;
 use bevy_voxel_world::prelude::VoxelWorld;
 
-use crate::{
-    ui::debug::debug_ui_config::DebugUiConfig, voxel::TerrainWorld, voxel::calculate_chunk_position,
-};
+use crate::{ui::debug::debug_ui_config::DebugUiConfig, voxel::TerrainWorld};
 
 #[derive(Component)]
 pub struct ChunkInfoText;
@@ -24,14 +22,18 @@ pub fn update_chunk_data_text(
     if *elapsed < config.refresh_interval {
         return;
     }
+    *elapsed = 0.0;
 
-    let chunk_pos = calculate_chunk_position(config.transform.translation);
-    let Some(chunk) = voxel_world.get_chunk_data(chunk_pos) else {
+    // The finest spawned chunk covering the camera, at whatever LOD level it has.
+    let Some(chunk_key) = voxel_world.chunk_at(config.transform.translation.floor().as_ivec3())
+    else {
         return;
     };
-    let chunk_world_pos = chunk.world_position();
+    let chunk_pos = chunk_key.position;
+    let lod_level = chunk_key.lod_level;
+    let chunk_world_pos = chunk_key.world_position();
     for entity in &query {
-        *writer.text(entity, 1) = format!("{chunk_pos}, {chunk_world_pos:.2}");
+        *writer.text(entity, 1) = format!("{chunk_pos} L{lod_level}, {chunk_world_pos:.2}");
     }
 }
 

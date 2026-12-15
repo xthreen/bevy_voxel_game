@@ -24,6 +24,7 @@ pub fn update_voxel_ui_text(
     if *elapsed < config.refresh_interval {
         return;
     }
+    *elapsed = 0.0;
 
     let Ok(camera) = camera_query.single() else {
         return;

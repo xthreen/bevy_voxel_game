@@ -4,7 +4,8 @@ use bevy::{
     camera::Exposure,
     core_pipeline::tonemapping::Tonemapping,
     input::mouse::{MouseMotion, MouseWheel},
-    pbr::{Atmosphere, ScatteringMedium},
+    light::{Atmosphere, AtmosphereEnvironmentMapLight, atmosphere::ScatteringMedium},
+    pbr::AtmosphereSettings,
     post_process::bloom::Bloom,
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
@@ -12,7 +13,7 @@ use bevy::{
 use bevy_egui::EguiContexts;
 use bevy_voxel_world::prelude::VoxelWorldCamera;
 
-use crate::{AppState, settings::GameSettings, voxel::TerrainWorld};
+use crate::{AppState, settings::GameSettings, ui::MenuState, voxel::TerrainWorld};
 
 pub struct FlyControllerPlugin;
 
@@ -69,6 +70,7 @@ fn update_controller_transforms(
     if *elapsed < spatial_data.refresh_interval {
         return;
     }
+    *elapsed = 0.0;
 
     let Ok((cam_gtf, cam_transform)) = camera_query.single() else {
         return;
@@ -88,6 +90,7 @@ fn update_controller_speed(
     if *elapsed < spatial_data.refresh_interval {
         return;
     }
+    *elapsed = 0.0;
 
     let Ok(controller) = query.single() else {
         return;
@@ -124,30 +127,22 @@ impl Default for FlyController {
 }
 
 fn setup(mut commands: Commands, mut scattering_mediums: ResMut<Assets<ScatteringMedium>>) {
+    // The atmosphere is a planet entity of its own, which its hook centres
+    // below the origin. Cameras with `AtmosphereSettings` render it.
+    commands.spawn(Atmosphere::earth(
+        scattering_mediums.add(ScatteringMedium::earth(256, 256)),
+    ));
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(0.0, 64.0, 0.0),
         VoxelWorldCamera::<TerrainWorld>::default(),
         FlyController::default(),
         Msaa::Sample4,
-        // AtmosphereSettings {
-        //     transmittance_lut_size: UVec2::new(32, 16),
-        //     transmittance_lut_samples: 5,
-        //     multiscattering_lut_size: UVec2::new(8, 8),
-        //     multiscattering_lut_dirs: 8,
-        //     multiscattering_lut_samples: 3,
-        //     sky_view_lut_size: UVec2::new(64, 32),
-        //     sky_view_lut_samples: 4,
-        //     aerial_view_lut_size: UVec3::new(4, 4, 4),
-        //     aerial_view_lut_samples: 1,
-        //     aerial_view_lut_max_distance: 1.6e4,
-        //     scene_units_to_m: 1.0,
-        //     sky_max_samples: 2,
-        //     rendering_method: AtmosphereMode::LookupTexture,
-        // },
-        Atmosphere::earthlike(scattering_mediums.add(ScatteringMedium::default())),
+        AtmosphereSettings::default(),
+        // Ambient light and reflections from the sky, which follow the sun.
+        AtmosphereEnvironmentMapLight::default(),
+        // The environment plugin sets its colour from the time of day.
         DistanceFog {
-            color: Color::srgb(0.5, 0.6, 0.8),
             falloff: FogFalloff::Atmospheric {
                 extinction: Vec3::new(1.0, 1.0, 1.0) * 0.00025,
                 inscattering: Vec3::new(0.5, 0.6, 0.8) * 0.00025,
@@ -157,13 +152,13 @@ fn setup(mut commands: Commands, mut scattering_mediums: ResMut<Assets<Scatterin
         Exposure::SUNLIGHT,
         Tonemapping::TonyMcMapface,
         Bloom::NATURAL,
-        // AtmosphereEnvironmentMapLight::default(),
     ));
 }
 
 fn mouse_capture(
     mouse_button_input: Res<ButtonInput<MouseButton>>,
     key_input: Res<ButtonInput<KeyCode>>,
+    menu_state: Res<MenuState>,
     mut primary_cursor_options: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut query: Query<&mut FlyController>,
     mut contexts: EguiContexts,
@@ -174,9 +169,16 @@ fn mouse_capture(
 
     let ctx = contexts.ctx_mut().expect("Context should be available");
 
-    let ui_wants_input = ctx.wants_pointer_input() || ctx.wants_keyboard_input();
+    let ui_wants_input = ctx.egui_wants_pointer_input() || ctx.egui_wants_keyboard_input();
+    // The menu's dimmed backdrop does not make egui want the pointer, so a
+    // click on it must not capture the cursor either.
+    let menu_open = *menu_state != MenuState::Closed;
 
-    if mouse_button_input.just_pressed(MouseButton::Left) && !camera.captured && !ui_wants_input {
+    if mouse_button_input.just_pressed(MouseButton::Left)
+        && !camera.captured
+        && !ui_wants_input
+        && !menu_open
+    {
         primary_cursor_options.visible = false;
         primary_cursor_options.grab_mode = CursorGrabMode::Locked;
         camera.captured = true;
@@ -257,7 +259,12 @@ fn camera_speed(
         .single_mut()
         .expect("A FlyController component should be present before camera_speed_system is run");
     for event in mouse_wheel_events.read() {
-        camera.speed = (camera.speed + event.y * FlyController::SPEED_STEP)
-            .clamp(FlyController::SPEED_MIN, FlyController::SPEED_MAX);
+        camera.speed = speed_clamped(camera.speed, event.y);
     }
+}
+
+#[inline(always)]
+const fn speed_clamped(speed: f32, delta: f32) -> f32 {
+    (speed + delta * FlyController::SPEED_STEP)
+        .clamp(FlyController::SPEED_MIN, FlyController::SPEED_MAX)
 }

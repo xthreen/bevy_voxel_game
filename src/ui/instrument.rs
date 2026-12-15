@@ -7,6 +7,8 @@ use bevy::{
     dev_tools::fps_overlay::{FPS_OVERLAY_ZINDEX, FpsOverlayConfig, FpsOverlayPlugin},
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
+    text::RemSize,
+    ui::ComputedUiRenderTargetInfo,
 };
 use core::time::Duration;
 
@@ -31,14 +33,10 @@ fn set_font(
     mut ft_overlay: ResMut<FrameTimeOverlayConfig>,
     fonts: Res<FontAssets>,
 ) {
-    fps_overlay.text_config = TextFont {
-        font: fonts.vt323_regular.clone(),
-        ..default()
-    };
-    ft_overlay.text_config = TextFont {
-        font: fonts.vt323_regular.clone(),
-        ..default()
-    };
+    // Only the font changes: the FPS overlay keeps its 32 px default size and
+    // the FT overlay its `DATA_TEXT_SIZE`.
+    fps_overlay.text_config.font = FontSource::Handle(fonts.vt323_regular.clone());
+    ft_overlay.text_config.font = FontSource::Handle(fonts.vt323_regular.clone());
 }
 
 fn modulate_color_by_fps_value(
@@ -48,13 +46,17 @@ fn modulate_color_by_fps_value(
     if let Some(fps) = diagnostic.get(&FrameTimeDiagnosticsPlugin::FPS)
         && let Some(value) = fps.smoothed()
     {
-        overlay.text_color = if value < 30.0 {
+        let color = if value < 30.0 {
             OverlayColor::RED
         } else if value < 60.0 {
             OverlayColor::YELLOW
         } else {
             OverlayColor::GREEN
         };
+        // Any write marks the config changed, which restyles the overlay text.
+        if overlay.text_color != color {
+            overlay.text_color = color;
+        }
     }
 }
 
@@ -75,11 +77,24 @@ impl Plugin for FrameTimeOverlayPlugin {
                 (
                     (customize_text, toggle_display)
                         .run_if(resource_changed::<FrameTimeOverlayConfig>),
+                    place_label.run_if(
+                        resource_changed::<FpsOverlayConfig>
+                            .or_else(resource_changed::<FrameTimeOverlayConfig>),
+                    ),
                     update_text,
                 ),
             );
     }
 }
+
+/// The FPS overlay's layout, in its font size: a line of text at Bevy's
+/// default line height, over a frame-time graph six font sizes wide (the
+/// overlay's private `FRAME_TIME_GRAPH_WIDTH_SCALE`).
+const FPS_LINE_HEIGHT_EM: f32 = 1.2;
+const FPS_GRAPH_WIDTH_EM: f32 = 6.0;
+
+#[derive(Component)]
+struct FrameTimeRoot;
 
 #[derive(Component)]
 struct FrameTimeText;
@@ -96,7 +111,7 @@ impl Default for FrameTimeOverlayConfig {
     fn default() -> Self {
         Self {
             text_config: TextFont {
-                font: Handle::<Font>::default(),
+                font: FontSource::default(),
                 font_size: TextOptions::DATA_TEXT_SIZE,
                 ..default()
             },
@@ -110,12 +125,13 @@ impl Default for FrameTimeOverlayConfig {
 fn setup(mut commands: Commands, config: Res<FrameTimeOverlayConfig>) {
     commands
         .spawn((
+            // `place_label` sets its offsets before the first layout.
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(100.0),
                 ..default()
             },
             GlobalZIndex(FPS_OVERLAY_ZINDEX),
+            FrameTimeRoot,
         ))
         .with_children(|parent| {
             parent
@@ -127,6 +143,34 @@ fn setup(mut commands: Commands, config: Res<FrameTimeOverlayConfig>) {
                 ))
                 .with_child((TextSpan::default(), config.text_config.clone()));
         });
+}
+
+/// Puts the FT label under the FPS label, beside the frame-time graph, at
+/// whatever sizes the two overlays use. That keeps it out of the top row,
+/// which the compass crosses in narrow windows.
+fn place_label(
+    fps_config: Res<FpsOverlayConfig>,
+    config: Res<FrameTimeOverlayConfig>,
+    rem_size: Res<RemSize>,
+    root: Single<(&mut Node, &ComputedUiRenderTargetInfo), With<FrameTimeRoot>>,
+) {
+    let (mut node, target) = root.into_inner();
+    let viewport = target.logical_size();
+    let fps_size = fps_config.text_config.font_size.eval(viewport, *rem_size);
+    let ft_size = config.text_config.font_size.eval(viewport, *rem_size);
+
+    let graph_width = if fps_config.frame_time_graph_config.enabled {
+        fps_size * FPS_GRAPH_WIDTH_EM
+    } else {
+        0.0
+    };
+    let left = Val::Px(graph_width + ft_size * 0.5);
+    let top = Val::Px(fps_size * FPS_LINE_HEIGHT_EM);
+    // The FPS colour changes this config too: only a real move relayouts.
+    if node.left != left || node.top != top {
+        node.left = left;
+        node.top = top;
+    }
 }
 
 fn customize_text(
