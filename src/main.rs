@@ -1,3 +1,14 @@
+//! The game's executable: builds the Bevy app, adds [`MainPlugin`] and sets
+//! the window icon.
+//!
+//! The game itself lives in the library crate, as that one plugin. This file
+//! holds only what belongs to the process and its window.
+
+// Not with `dev`: under `bevy/dynamic_linking` Bevy is a dylib that allocates
+// with the system allocator, and memory it allocates is freed by code inlined
+// into this binary, so a custom global allocator here frees foreign pointers.
+/// The process's global allocator: mimalloc, in every build but `dev` ones.
+#[cfg(not(feature = "dev"))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -27,6 +38,9 @@ fn main() {
                     }),
                     ..default()
                 })
+                // The assets ship without `.meta` files, so the asset server
+                // shouldn't look for them: on the web each lookup would be a
+                // failed request.
                 .set(AssetPlugin {
                     meta_check: AssetMetaCheck::Never,
                     ..default()
@@ -38,6 +52,11 @@ fn main() {
         .run();
 }
 
+/// Sets the primary window's icon from the PNG compiled into the binary.
+///
+/// Winit keeps its windows in a thread-local on the main thread, so the system
+/// takes a [`NonSendMarker`] to run there. Does nothing where there is no
+/// primary window or the icon fails to decode.
 fn set_window_icon(
     _non_send_marker: NonSendMarker,
     primary_window: Query<Entity, With<PrimaryWindow>>,

@@ -1,10 +1,16 @@
+//! The panel that holds the debug text lines, and the keys that toggle
+//! them.
+
 use bevy::prelude::*;
 
 use crate::ui::{OverlayColor, debug::debug_ui_config::DebugUiConfig};
 
+/// Marks the panel that holds the debug text lines.
 #[derive(Component)]
 pub struct DebugUiRoot;
 
+/// The panel's bundle: a column of lines on a dark background, under the
+/// performance readouts at the left edge of the window.
 #[derive(Bundle)]
 pub struct DebugUiNode(Node, BackgroundColor, DebugUiRoot);
 
@@ -24,6 +30,8 @@ impl Default for DebugUiNode {
     }
 }
 
+/// Hides the panel while none of its lines is switched on, so its
+/// background doesn't show on its own.
 pub fn toggle_debug_ui_root(
     config: Res<DebugUiConfig>,
     mut query: Query<&mut Visibility, With<DebugUiRoot>>,
@@ -38,6 +46,8 @@ pub fn toggle_debug_ui_root(
     }
 }
 
+/// Toggles the lines with the function keys: F1 the camera line, F2 the
+/// chunk line and F3 the voxel line.
 pub fn debug_ui_toggle_actions(mut config: ResMut<DebugUiConfig>, keys: Res<ButtonInput<KeyCode>>) {
     if keys.just_pressed(KeyCode::F1) {
         config.show_camera_data = !config.show_camera_data;

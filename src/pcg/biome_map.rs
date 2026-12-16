@@ -1,3 +1,5 @@
+//! [`BiomeMap`], a 2D noise that climate is read from.
+
 use bevy_egui::egui;
 use noise::{HybridMulti, NoiseFn, Perlin};
 
@@ -6,13 +8,22 @@ use crate::{
     ui::InspectorUi,
 };
 
+/// A 2D noise map that helps pick a column's biome. The world has three:
+/// temperature, humidity and weirdness.
 #[derive(Clone, Debug)]
 pub struct BiomeMap {
+    /// The seed the noise was made with.
+    ///
+    /// The terrain panel edits this number, but nothing makes `noise` again
+    /// from it, so an edit doesn't change the terrain yet.
     pub seed: u32,
+    /// The noise itself. The terrain panel edits its octaves and frequency
+    /// in place.
     pub noise: HybridMulti<Perlin>,
 }
 
 impl BiomeMap {
+    /// A map over the noise that `noise` describes.
     pub fn new(noise: NoiseGenerator) -> Self {
         Self {
             seed: noise.seed(),
@@ -20,6 +31,7 @@ impl BiomeMap {
         }
     }
 
+    /// The noise at a point in the noise's own coordinates.
     fn get(&self, x: f64, z: f64) -> f32 {
         self.noise.get([x, z]) as f32
     }
@@ -31,6 +43,7 @@ impl From<NoiseGenerator> for BiomeMap {
     }
 }
 
+/// Rows for the seed, the octaves and the frequency.
 impl InspectorUi for BiomeMap {
     fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) -> bool {
         let mut changed = false;

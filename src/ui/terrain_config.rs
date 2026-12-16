@@ -1,3 +1,10 @@
+//! The terrain panel: an egui window for tuning the terrain's noise while
+//! the game runs.
+//!
+//! It shows whenever the menu is open. Edits go to a working copy of the
+//! noise and change nothing in the world until Apply swaps the copy in and
+//! regenerates the chunks.
+
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -12,6 +19,7 @@ use crate::{
     voxel::{ForceWorldRebuildEvent, TerrainWorld},
 };
 
+/// Draws the terrain panel, and opens and closes it with the menu.
 pub struct TerrainConfigUiPlugin;
 
 impl Plugin for TerrainConfigUiPlugin {
@@ -22,10 +30,17 @@ impl Plugin for TerrainConfigUiPlugin {
     }
 }
 
+/// The state of the terrain panel.
 #[derive(Resource)]
 pub struct TerrainConfigUiResource {
+    /// Whether the window shows. It follows the menu, and the window's own
+    /// close button hides it until the menu next changes screen.
     pub open: bool,
+    /// Whether the working copy has edits that aren't applied. It enables
+    /// Apply.
     pub changed: bool,
+    /// Whether the world still has its default noise. Reset is disabled
+    /// while it does and there are no edits, since it would change nothing.
     pub default: bool,
 }
 
@@ -39,6 +54,8 @@ impl Default for TerrainConfigUiResource {
     }
 }
 
+/// Shows the panel while a menu screen is open, and hides it when the menu
+/// closes.
 fn menu_state_observer(_on: On<NavigateMenu>, mut config: ResMut<TerrainConfigUiResource>) {
     match _on.event().0 {
         MenuState::Closed => {
@@ -50,6 +67,16 @@ fn menu_state_observer(_on: On<NavigateMenu>, mut config: ResMut<TerrainConfigUi
     }
 }
 
+/// Draws the panel and acts on its buttons.
+///
+/// `pending` is the working copy of the noise: a clone of the world's,
+/// taken when the panel has none, which the widgets edit.
+///
+/// - Apply puts the working copy into [`TerrainWorld::noise`] and triggers
+///   [`ForceWorldRebuildEvent`].
+/// - Reset does the same with the default noise.
+/// - Escape, pressed while the panel shows, throws the unapplied edits
+///   away.
 fn terrain_config_window_system(
     mut commands: Commands,
     mut contexts: EguiContexts,
