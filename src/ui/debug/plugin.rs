@@ -1,3 +1,5 @@
+//! The debug overlays' plugin: spawns them and schedules their systems.
+
 use bevy::prelude::*;
 
 use crate::{
@@ -24,8 +26,14 @@ use crate::{
     },
 };
 
+/// Adds the debug overlays.
+///
+/// The overlays spawn on entering [`AppState::Ready`]. From then on one
+/// group of systems refreshes them, and a second group restyles them and
+/// shows or hides them whenever the [`DebugUiConfig`] changes.
 #[derive(Default)]
 pub struct DebugUiPlugin {
+    /// The overlays' starting configuration.
     config: DebugUiConfig,
 }
 
@@ -68,6 +76,12 @@ impl Plugin for DebugUiPlugin {
     }
 }
 
+/// Spawns the text panel: a root node with a line each for the voxel, the
+/// camera and the chunk.
+///
+/// A line is a text node holding its label, with one child span for its
+/// value. The update systems write to that span, which a `TextUiWriter`
+/// reaches at index 1.
 pub fn setup(mut commands: Commands, config: Res<DebugUiConfig>) {
     commands
         .spawn(DebugUiNode::default())
@@ -84,6 +98,8 @@ pub fn setup(mut commands: Commands, config: Res<DebugUiConfig>) {
         });
 }
 
+/// Gives the config the VT323 font, once it has loaded. The change to the
+/// config then restyles the lines with it.
 pub fn set_font(mut config: ResMut<DebugUiConfig>, fonts: Res<FontAssets>) {
     config.text_config.font = FontSource::Handle(fonts.vt323_regular.clone());
 }

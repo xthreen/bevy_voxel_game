@@ -1,7 +1,49 @@
+//! The second step of generation: the voxel at a position.
+
 use bevy_voxel_world::prelude::WorldVoxel;
 
 use crate::pcg::{BlockMaterial, ColumnData, Generator3D, NoiseValue3D, WorldNoise};
 
+/// Makes the voxel at a position from its column's data and the 3D noises.
+///
+/// # Solid or not
+///
+/// A voxel's density is the `density_a` noise, minus its height above the
+/// column's height offset times the column's squashing factor. The voxel is
+/// solid where the density is above zero. So the ground lies around the
+/// height offset, and the noise bends it up and down by more voxels the
+/// lower the squashing factor is.
+///
+/// # Material
+///
+/// A voxel that isn't solid is air at y = 0 and above, and water below.
+/// Water is a solid voxel like any other. Its top layer, at y = -1, takes
+/// the palette's water surface.
+///
+/// A solid voxel takes its material from its density, which stands in for
+/// its depth under the ground: the palette's surface below a density of 1,
+/// its subsurface below 10, and stone from there down. The density grows by
+/// about the squashing factor with each voxel of depth, so these layers are
+/// thicker where the factor is low.
+///
+/// # Caves and ore
+///
+/// The three cave tests of [`CaveThresholds`](crate::pcg::CaveThresholds)
+/// then run on ground at or below one voxel above the column's height
+/// offset. Water is never carved. This part is experimental: what each test
+/// does and its cut-off are still being tuned.
+///
+/// - Spaghetti, or meatballs without cheese, makes the voxel air, below sea
+///   level too.
+/// - Cheese alone makes it the palette's first ore.
+/// - Cheese and meatballs together, without spaghetti, make it the second
+///   ore.
+///
+/// # The floor of the world
+///
+/// Below y = -255 every voxel is lava. That is the intended floor of the
+/// world, but the voxel lookup returns air for those heights before it
+/// calls this, so the lava doesn't show yet.
 impl Generator3D<WorldVoxel<BlockMaterial>> for WorldNoise {
     fn generate_3d(
         &self,
@@ -27,6 +69,7 @@ impl Generator3D<WorldVoxel<BlockMaterial>> for WorldNoise {
             return WorldVoxel::Air;
         }
 
+        // The density again: it stands in for a depth in voxels.
         let depth_below_surface = base_density - height_gradient;
 
         let mut voxel = if is_solid {
@@ -43,6 +86,7 @@ impl Generator3D<WorldVoxel<BlockMaterial>> for WorldNoise {
             WorldVoxel::Solid(BlockMaterial::Water)
         };
 
+        // Ground of any layer can be carved, and water can't.
         let is_carvable = voxel == WorldVoxel::Solid(BlockMaterial::Stone)
             || voxel == WorldVoxel::Solid(column_data.palette.subsurface)
             || voxel == WorldVoxel::Solid(column_data.palette.surface);

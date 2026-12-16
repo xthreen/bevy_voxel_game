@@ -1,3 +1,9 @@
+//! The menu: a main screen and a settings screen, drawn with egui over a
+//! dimmed view of the world.
+//!
+//! The world keeps running behind it. Which screen shows is the
+//! [`MenuState`], and every change of screen goes through [`NavigateMenu`].
+
 use bevy::app::{AppExit, Plugin};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowMode};
@@ -8,6 +14,7 @@ use crate::fly_controller::FlyController;
 use crate::settings::{GameSettings, SaveSettings};
 use crate::ui::{MenuState, NavigateMenu};
 
+/// Draws the menu and handles [`NavigateMenu`].
 pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
@@ -17,6 +24,11 @@ impl Plugin for MenuPlugin {
     }
 }
 
+/// Draws the backdrop and the window of the current screen, unless the menu
+/// is closed.
+///
+/// `dirty` is whether a setting has changed since Save was last clicked,
+/// which is what enables the Save button.
 fn render_menu_system(
     mut contexts: EguiContexts,
     state: Res<MenuState>,
@@ -65,6 +77,8 @@ fn render_menu_system(
         });
 }
 
+/// The main screen: Resume closes the menu, Settings opens the settings
+/// screen and Quit to Desktop exits the app.
 fn render_main_menu(ui: &mut egui::Ui, commands: &mut Commands) {
     ui.vertical_centered(|ui| {
         ui.add_space(20.0);
@@ -85,6 +99,15 @@ fn render_main_menu(ui: &mut egui::Ui, commands: &mut Commands) {
     });
 }
 
+/// The settings screen: a control for each of the [`GameSettings`], with
+/// Back and Save buttons.
+///
+/// The controls write straight to the settings, which take effect and save
+/// themselves as [`crate::settings`] describes. The Save button is a
+/// leftover from before the settings did that.
+///
+/// The caller passes the settings by mutable reference every frame, which
+/// Bevy counts as a change to them whether or not a control moved.
 fn render_settings_menu(
     ui: &mut egui::Ui,
     settings: &mut GameSettings,
@@ -196,6 +219,12 @@ fn render_settings_menu(
     });
 }
 
+/// Changes the menu's screen, and passes the cursor between the menu and
+/// the camera.
+///
+/// Opening the menu frees the cursor and takes it from the fly controller.
+/// Closing the menu locks the cursor and gives it back, so the controls are
+/// live straight away.
 fn handle_menu_navigation(
     on: On<NavigateMenu>,
     mut state: ResMut<MenuState>,

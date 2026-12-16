@@ -1,3 +1,5 @@
+//! [`HeightMap`], a 2D noise and the curve that turns it into height.
+
 use bevy_egui::egui;
 use noise::{HybridMulti, NoiseFn, Perlin};
 use splines::Spline;
@@ -7,14 +9,31 @@ use crate::{
     ui::InspectorUi,
 };
 
+/// A 2D noise map and the spline that turns its values into heights.
+///
+/// The terrain's surface height is the sum of three of them, each at its own
+/// scale: continents, erosion, and peaks and valleys.
 #[derive(Clone, Debug)]
 pub struct HeightMap {
+    /// The seed the noise was made with.
+    ///
+    /// The terrain panel edits this number, but nothing makes `noise` again
+    /// from it, so an edit doesn't change the terrain yet.
     pub seed: u32,
+    /// The noise itself. The terrain panel edits its octaves, frequency,
+    /// lacunarity and persistence in place.
     pub noise: HybridMulti<Perlin>,
+    /// Maps a value of the noise to the height this map adds, in voxels.
+    ///
+    /// The noise often goes past the ends of the spline, where the height
+    /// stays at that of the end key: see
+    /// [`NoiseGenerator`]'s conversion for why.
     pub spline: Spline<f32, f32>,
 }
 
 impl HeightMap {
+    /// A map over the noise that `noise` describes, with the curve that
+    /// `spline` describes.
     pub fn new(noise: NoiseGenerator, spline: SplineGenerator) -> Self {
         Self {
             seed: noise.seed(),
@@ -23,10 +42,12 @@ impl HeightMap {
         }
     }
 
+    /// The noise at a point in the noise's own coordinates.
     fn get(&self, x: f64, z: f64) -> f32 {
         self.noise.get([x, z]) as f32
     }
 
+    /// Replaces the spline. Nothing calls it yet, hence the underscore.
     pub fn _set_spline(&mut self, spline: SplineGenerator) {
         self.spline = spline.into();
     }
@@ -38,6 +59,8 @@ impl From<(NoiseGenerator, SplineGenerator<'_>)> for HeightMap {
     }
 }
 
+/// Rows for the seed and the four parameters of the noise. The spline has
+/// no editor.
 impl InspectorUi for HeightMap {
     fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) -> bool {
         let mut changed = false;

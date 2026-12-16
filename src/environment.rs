@@ -1,3 +1,10 @@
+//! The sky's light: the sun, the day cycle that moves it and the fog colour
+//! that follows it.
+//!
+//! The atmosphere and the fog themselves are parts of the camera, which
+//! [`fly_controller`](crate::fly_controller) spawns. This module only turns
+//! the sun and recolours the fog.
+
 use std::f32::consts::{FRAC_PI_6, TAU};
 
 use bevy::{
@@ -5,6 +12,8 @@ use bevy::{
     prelude::*,
 };
 
+/// Spawns the sun and the ambient light, and runs the day cycle from the
+/// first frame, whatever the app state.
 pub struct EnvironmentPlugin;
 
 impl Plugin for EnvironmentPlugin {
@@ -15,6 +24,8 @@ impl Plugin for EnvironmentPlugin {
     }
 }
 
+/// Spawns the sun where the starting time of day puts it, and sets the
+/// ambient light.
 fn setup_environment(mut commands: Commands, time_of_day: Res<TimeOfDay>) {
     let shadow_cfg = CascadeShadowConfigBuilder { ..default() }.build();
     commands.spawn((
@@ -41,6 +52,7 @@ fn setup_environment(mut commands: Commands, time_of_day: Res<TimeOfDay>) {
     });
 }
 
+/// Marks the directional light that [`daylight_cycle`] turns.
 #[derive(Component)]
 struct Sun;
 
@@ -59,6 +71,7 @@ impl TimeOfDay {
     /// an equinox: at noon the sun stands 90° minus this above the horizon.
     const SUN_PATH_TILT: f32 = FRAC_PI_6;
 
+    /// Moves the clock on by `delta_secs` real seconds, wrapping at midnight.
     fn advance(&mut self, delta_secs: f32) {
         self.fraction = (self.fraction + delta_secs / self.day_length_secs).rem_euclid(1.0);
     }
@@ -87,6 +100,7 @@ impl TimeOfDay {
 }
 
 impl Default for TimeOfDay {
+    /// 09:00, with a day that lasts twenty real minutes.
     fn default() -> Self {
         Self {
             // 09:00.
@@ -96,6 +110,7 @@ impl Default for TimeOfDay {
     }
 }
 
+/// Advances the clock by the frame's time and turns the sun to match.
 fn daylight_cycle(
     time: Res<Time>,
     mut time_of_day: ResMut<TimeOfDay>,
@@ -108,11 +123,12 @@ fn daylight_cycle(
     }
 }
 
-/// The fog's colour by day, at sunrise and sunset, and by night. The camera's
-/// fog inscatters blue more than red, so on screen each reads bluer than its
-/// value.
+/// The fog's colour by day. The camera's fog inscatters blue more than red,
+/// so on screen this and the two colours below read bluer than their values.
 const FOG_DAY: Srgba = Srgba::rgb(0.5, 0.6, 0.8);
+/// The fog's colour while the sun is at the horizon, at sunrise and sunset.
 const FOG_SUNSET: Srgba = Srgba::rgb(0.85, 0.55, 0.4);
+/// The fog's colour by night.
 const FOG_NIGHT: Srgba = Srgba::rgb(0.03, 0.04, 0.07);
 
 /// Colours the fog for the sun's elevation. It warms as the sun nears the

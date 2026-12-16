@@ -1,3 +1,5 @@
+//! The speed bar: a vertical gauge of the camera's flight speed.
+
 use bevy::prelude::*;
 
 use crate::{
@@ -5,9 +7,12 @@ use crate::{
     ui::OverlayColor,
 };
 
+/// Marks the part of the speed bar that grows with the speed.
 #[derive(Component)]
 pub struct VelocityBarFill;
 
+/// Spawns the speed bar at the left edge of the window: a bordered frame
+/// with a fill that rises from its bottom.
 pub fn spawn_velocity_ui(mut commands: Commands) {
     commands
         .spawn((
@@ -44,6 +49,8 @@ pub fn spawn_velocity_ui(mut commands: Commands) {
         });
 }
 
+/// Sets the fill's height to the flight speed as a share of
+/// [`FlyController::SPEED_MAX`], whenever the camera snapshot changes.
 pub fn sync_velocity_bar(
     spatial_data: Res<ControllerSpatialData>,
     mut query: Query<&mut Node, With<VelocityBarFill>>,

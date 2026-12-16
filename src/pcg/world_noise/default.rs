@@ -1,10 +1,22 @@
+//! The world the game starts with, and that the terrain panel's Reset button
+//! restores.
+
 use splines::Interpolation;
 
 use crate::pcg::{CaveThresholds, NoiseGenerator, SplineGenerator, WorldNoise};
 
+/// The default world: its seeds, the parameters of its noises and its
+/// splines.
+///
+/// Each height map's spline lists pairs of a noise value and the height it
+/// stands for, in voxels. Sea level is at height 0.
 impl Default for WorldNoise {
     fn default() -> Self {
         Self {
+            // The continents' share of the height, from -128 at the low end to
+            // 96 at the high end. It is flat at 10 for noise values from 0.2
+            // to 0.7, with a steep step on either side: up from -16 between
+            // 0.1 and 0.2, and on up to 64 between 0.7 and 0.8.
             continents: (
                 NoiseGenerator::new(1234)
                     .with_octaves(5)
@@ -35,6 +47,9 @@ impl Default for WorldNoise {
                 ),
             )
                 .into(),
+            // Erosion's share: it adds up to 48 voxels where the noise is low,
+            // less as the noise rises, and takes away up to 48 where the
+            // noise is highest.
             erosion: (
                 NoiseGenerator::new(5678)
                     .with_octaves(3)
@@ -47,6 +62,7 @@ impl Default for WorldNoise {
                 ),
             )
                 .into(),
+            // The peaks and valleys' share: from 10 voxels down to 20 up.
             peaks_valleys: (
                 NoiseGenerator::new(7890)
                     .with_octaves(4)
@@ -59,6 +75,9 @@ impl Default for WorldNoise {
                 ),
             )
                 .into(),
+            // Pairs of a peaks and valleys noise value and a squashing
+            // factor: the ground keeps close to its height where that noise
+            // is low, and is free to bulge and overhang where it is high.
             squashing_spline: SplineGenerator::new(
                 &[(-1.0, 1.0), (0.0, 0.4), (1.0, 0.03)],
                 Interpolation::Linear,

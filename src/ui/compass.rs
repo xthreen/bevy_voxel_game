@@ -1,3 +1,10 @@
+//! The compass: a strip along the top of the screen that shows which way
+//! the camera faces.
+//!
+//! North is +X, east +Z, south -X and west -Z. The strip is a
+//! [`CompassMaterial`], whose shader scrolls the compass texture to the
+//! heading this module gives it.
+
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 
@@ -6,6 +13,8 @@ use crate::{
     loading::{CompassMaterial, TextureAssets},
 };
 
+/// Spawns the compass on entering [`AppState::Ready`], and turns it with
+/// the camera from then on.
 pub struct CompassPlugin;
 
 impl Plugin for CompassPlugin {
@@ -15,6 +24,11 @@ impl Plugin for CompassPlugin {
     }
 }
 
+/// Spawns the compass: a row across the top of the window, with the dial
+/// centred in it at the size of its texture, 1080 by 38 pixels.
+///
+/// The dial's `north` is the yaw at which the camera faces +X: a quarter
+/// turn to the right of zero.
 fn setup(
     mut commands: Commands,
     mut compass_mat: ResMut<Assets<CompassMaterial>>,
@@ -50,14 +64,27 @@ fn setup(
         });
 }
 
-// A local tracker to keep our state unwrapped between frames
+/// The camera's yaw with its wraps taken out.
+///
+/// The yaw read from the camera jumps between π and -π as the camera turns
+/// through east. Adding up the small changes from frame to frame gives an
+/// angle that keeps counting instead, which the dial can ease towards
+/// without spinning the long way round.
 #[derive(Default)]
 struct CompassTracker {
+    /// The camera's yaw on the last frame.
     last_camera_yaw: f32,
+    /// The unwrapped yaw: the angle the dial eases towards.
     accumulated_yaw: f32,
+    /// False until the first frame has set the other two fields.
     initialized: bool,
 }
 
+/// Eases the dial towards the camera's heading.
+///
+/// Each frame the dial closes a part of the gap to the unwrapped yaw. The
+/// part depends on the frame's length, so the dial settles at the same pace
+/// at any frame rate: about two thirds of the way in a tenth of a second.
 fn update(
     mut mat: ResMut<Assets<CompassMaterial>>,
     camera_query: Query<&Transform, With<Camera3d>>,

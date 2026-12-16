@@ -1,3 +1,14 @@
+//! [`BlockMaterial`], the materials voxels are made of.
+
+/// The material of a solid voxel. This is the voxel world's material index,
+/// so every voxel stores one.
+///
+/// A material's discriminant is its row in
+/// [`TEXTURE_INDICES`](Self::TEXTURE_INDICES): the variants and the rows of
+/// that table must stay in the same order.
+///
+/// The world declares no material translucent, so water, ice, leaves and
+/// lava are drawn as opaque blocks like the rest.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, Default)]
 pub enum BlockMaterial {
@@ -25,6 +36,9 @@ pub enum BlockMaterial {
 }
 
 impl BlockMaterial {
+    /// Each material's tiles in the texture atlas, for its top, its sides
+    /// and its bottom, in the order of the variants. Only grass has
+    /// different tiles on different faces.
     const TEXTURE_INDICES: [[u32; 3]; 20] = [
         [0, 1, 2],    // Grass
         [2, 2, 2],    // Dirt
@@ -48,6 +62,7 @@ impl BlockMaterial {
         [20, 20, 20], // Adamantine
     ];
 
+    /// The atlas tiles of `mat`: top, sides and bottom.
     pub fn get_texture_index_map(mat: BlockMaterial) -> [u32; 3] {
         Self::TEXTURE_INDICES[mat as usize]
     }

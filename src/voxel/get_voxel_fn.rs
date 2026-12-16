@@ -1,3 +1,10 @@
+//! Builds the voxel lookup of one chunk: the closure a chunk task calls for
+//! every voxel it samples.
+//!
+//! The lookup is where the voxel world meets the terrain generator. It keeps
+//! the generator to the voxels a chunk actually needs, and makes each
+//! column's data once however many of the column's voxels are asked for.
+
 use arc_swap::ArcSwap;
 
 use bevy::math::IVec3;
@@ -11,12 +18,19 @@ use crate::pcg::{BlockMaterial, Generator2D, Generator3D, WorldNoise};
 /// Voxels above this height are air.
 pub const WORLD_MAX_Y: i32 = 255;
 /// Voxels below this height are air.
+///
+/// The generator has a lava floor for these heights, which is the intended
+/// bottom of the world. It doesn't show yet: the lookup returns air here
+/// before it asks the generator, and the world's fill hint calls the chunks
+/// below this height air as well.
 pub const WORLD_MIN_Y: i32 = -255;
 
 /// The side of the column cache: a chunk's columns plus a padding column on
 /// each side.
 const COLUMN_CACHE_SIDE: usize = CHUNK_SIZE_U as usize + 2;
 
+/// A chunk's voxel lookup. Given a voxel's position and the voxel the chunk
+/// held there before, if it held one, it returns the voxel at that position.
 pub type VoxelBox = Box<
     dyn FnMut(IVec3, Option<WorldVoxel<BlockMaterial>>) -> WorldVoxel<BlockMaterial> + Send + Sync,
 >;
@@ -29,6 +43,20 @@ pub type VoxelBox = Box<
 /// sampled columns, padding included, map onto the column cache by shifting
 /// their local coordinates down by L and up by one. This relies on the default
 /// chunk data shape, whose sample spacing is exactly `1 << L`.
+///
+/// For each position the lookup answers, in this order:
+///
+/// 1. The voxel the chunk already had there, if it had one, so a chunk task
+///    that runs again without regenerating samples no noise.
+/// 2. `Unset` in the padding of a chunk above level 0, and at any column
+///    outside the sampled range.
+/// 3. Air above [`WORLD_MAX_Y`] and below [`WORLD_MIN_Y`].
+/// 4. The generator's voxel, from the column's cached
+///    [`ColumnData`](crate::pcg::ColumnData).
+///
+/// The lookup reads `noise_container` once, when it is built, and keeps that
+/// noise for its whole life. The `ArcSwap` is a leftover: nothing swaps it,
+/// and a plain `Arc` would do the same.
 pub fn get_voxel_fn(
     noise_container: ArcSwap<WorldNoise>,
     chunk_pos: IVec3,
@@ -45,6 +73,8 @@ pub fn get_voxel_fn(
 
     let noise = noise_container.load();
 
+    // One slot per sampled column, filled the first time the column is asked
+    // for.
     let mut column_data_cache = [None; COLUMN_CACHE_SIDE * COLUMN_CACHE_SIDE];
 
     Box::new(move |pos: IVec3, previous| {

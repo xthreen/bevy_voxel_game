@@ -1,11 +1,20 @@
+//! The voxel line of the debug panel.
+
 use bevy::prelude::*;
 use bevy_voxel_world::prelude::{VoxelWorld, VoxelWorldCamera};
 
 use crate::{ui::debug::debug_ui_config::DebugUiConfig, voxel::TerrainWorld};
 
+/// Marks the voxel line.
 #[derive(Component)]
 pub struct VoxelInfoText;
 
+/// Writes the voxel line, once per refresh interval while it shows.
+///
+/// A ray is cast from the camera through the middle of the view, and the
+/// line reads the first solid voxel it meets: the voxel, its position and
+/// its distance from the camera. It keeps its last text while the ray meets
+/// nothing.
 pub fn update_voxel_ui_text(
     camera_query: Query<&Camera, With<VoxelWorldCamera<TerrainWorld>>>,
     config: Res<DebugUiConfig>,
@@ -45,6 +54,7 @@ pub fn update_voxel_ui_text(
     }
 }
 
+/// Restyles the voxel line with the config's font and colour.
 pub fn customize_voxel_data(
     config: Res<DebugUiConfig>,
     query: Query<Entity, With<VoxelInfoText>>,
@@ -58,6 +68,8 @@ pub fn customize_voxel_data(
     }
 }
 
+/// Shows or hides the voxel line, as the config says. A hidden line takes
+/// no room in the panel.
 pub fn toggle_voxel_data(
     config: Res<DebugUiConfig>,
     mut query: Query<&mut Node, With<VoxelInfoText>>,
@@ -71,10 +83,12 @@ pub fn toggle_voxel_data(
     }
 }
 
+/// The voxel line's bundle: its label, in the config's style.
 #[derive(Bundle)]
 pub struct VoxelInfoTextNode(Text, TextColor, TextFont, VoxelInfoText);
 
 impl VoxelInfoTextNode {
+    /// The bundle, styled from `config`.
     pub fn setup(config: &Res<DebugUiConfig>) -> Self {
         Self(
             Text::new("RayCast hit: "),
@@ -85,10 +99,12 @@ impl VoxelInfoTextNode {
     }
 }
 
+/// The bundle of the span that holds the voxel line's value.
 #[derive(Bundle)]
 pub struct VoxelInfoTextSpanNode(TextSpan, TextFont, TextColor);
 
 impl VoxelInfoTextSpanNode {
+    /// The bundle, styled from `config`.
     pub fn setup(config: &Res<DebugUiConfig>) -> Self {
         Self(
             TextSpan::default(),

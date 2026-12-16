@@ -1,3 +1,5 @@
+//! How the generator shows in the terrain panel.
+
 use bevy_egui::egui;
 
 use crate::{
@@ -5,6 +7,8 @@ use crate::{
     ui::{DisplayUi, InspectorUi},
 };
 
+/// Names the panel and lists the parts it can edit. The four splines aren't
+/// among them: they have no editor yet.
 impl DisplayUi for WorldNoise {
     fn name(&self) -> &'static str {
         "World Noise"
@@ -28,6 +32,10 @@ impl DisplayUi for WorldNoise {
     }
 }
 
+/// A combo box that picks one part, over that part's own rows.
+///
+/// The choice is kept in egui's temporary memory under `id`, so it lasts
+/// while the app runs and starts at the first part.
 impl InspectorUi for WorldNoise {
     fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) -> bool {
         let mut changed = false;

@@ -1,3 +1,5 @@
+//! The outline around the camera's chunk.
+
 use bevy::prelude::*;
 use bevy_voxel_world::prelude::{VoxelWorld, VoxelWorldCamera};
 
@@ -6,6 +8,11 @@ use crate::{
     voxel::TerrainWorld,
 };
 
+/// Outlines the camera's chunk with a green wireframe cube.
+///
+/// A gizmo lasts one frame, so the cube is drawn every frame. The timer
+/// only holds it back for the first refresh interval: it is never reset.
+/// No key hides the outline.
 pub fn update_current_chunk_gizmo(
     camera_query: Query<&Transform, With<VoxelWorldCamera<TerrainWorld>>>,
     voxel_world: VoxelWorld<TerrainWorld>,
