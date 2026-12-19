@@ -4,7 +4,6 @@ use bevy::prelude::*;
 
 use crate::{
     AppState,
-    fly_controller::ControllerSpatialData,
     loading::FontAssets,
     ui::debug::{
         camera_info_text::{
@@ -16,7 +15,7 @@ use crate::{
             ChunkInfoTextNode, ChunkInfoTextSpanNode, customize_chunk_data, toggle_chunk_data,
             update_chunk_data_text,
         },
-        debug_ui_config::{DebugUiConfig, update_debug_ui_config_spatial_data},
+        debug_ui_config::DebugUiConfig,
         debug_ui_root::{DebugUiNode, debug_ui_toggle_actions, toggle_debug_ui_root},
         gizmo::update_current_chunk_gizmo,
         voxel_info_text::{
@@ -43,12 +42,6 @@ impl Plugin for DebugUiPlugin {
             .add_systems(OnEnter(AppState::Ready), setup)
             .add_systems(OnEnter(AppState::Ready), spawn_velocity_ui)
             .add_systems(OnEnter(AppState::Ready), set_font)
-            .add_systems(
-                PreUpdate,
-                (update_debug_ui_config_spatial_data
-                    .run_if(resource_changed::<ControllerSpatialData>))
-                .run_if(in_state(AppState::Ready)),
-            )
             .add_systems(
                 Update,
                 (

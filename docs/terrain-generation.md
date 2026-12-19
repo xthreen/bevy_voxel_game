@@ -38,7 +38,7 @@ The splines are piecewise linear. Each pair below is a noise value and the heigh
 - **Erosion**: (-1, 48), (0, 36), (0.667, 6), (1, -48.01). Low erosion adds height, and only the highest values take it away.
 - **Peaks and valleys**: (-1, -10), (0, 10), (1, 20).
 
-A noise value past the end of a spline gets the height of the end key. That happens often: see [How the noise behaves](#how-the-noise-behaves).
+A noise value past the end of a spline gets the height of the end key. That happens to a few values in a hundred: see [How the noise behaves](#how-the-noise-behaves).
 
 ### Squashing factor
 
@@ -83,15 +83,27 @@ The biome gives the column its materials:
 
 The placeholders stand in until those biomes have surface blocks of their own. They were picked only so that the biomes can be told apart at a glance.
 
-The palette also holds two ores, from `Biome::get_ore_for_biome`. Each group of biomes has a list, and a higher weirdness picks an ore further along it:
+The palette also holds two ores, from `Biome::get_ore_for_biome`. Each group of biomes has a list. A weirdness below the list's first cut-off gives its first ore, and from there a higher weirdness picks an ore further along:
 
 | Biomes | Ores, with the weirdness each ends at |
 |---|---|
-| Grassland, Forest, PineForest | Marble (15), Clay (17), Coal (19), Iron (20), Copper (22), then Silver |
-| Desert, Savanna, ScrubDesert | Tin (10), Iron (12), Gold (14), then Platinum |
-| Taiga, Tundra | Coal (10), Iron (15), Silver (17), then Adamantine |
+| Grassland, Forest, PineForest | Marble (0.6), Clay (0.68), Coal (0.76), Iron (0.8), Copper (0.88), then Silver |
+| Desert, Savanna, ScrubDesert | Tin (0.4), Iron (0.48), Gold (0.56), then Platinum |
+| Taiga, Tundra | Coal (0.4), Iron (0.6), Silver (0.68), then Adamantine |
 
-These lists don't work yet. They expect a weirdness on a scale of tens, and the weirdness they are given lies between -1 and 1. So every column gets the first ore of its list, for both of its ores.
+The first ore of a column is picked with the column's weirdness, and the second with half of it. Halving moves the weirdness back towards the start of the list, so the second ore is the same as the first or a commoner one.
+
+Most of the weirdness range lies below the first cut-offs, so the first ore of each list is the common one: it is the first ore of five columns in six. The rest are found where the weirdness runs high.
+
+The cut-offs are placeholders that haven't been tuned. Sampling the weirdness of two million columns of the default world, picked at random in a square 200,000 voxels wide around the origin, gives each ore this share of the columns as their first ore:
+
+| Biomes | Shares, in the order of the list |
+|---|---|
+| Grassland, Forest, PineForest | Marble 86.9%, Clay 3.1%, Coal 2.5%, Iron 1.1%, Copper 1.8%, Silver 4.7% |
+| Desert, Savanna, ScrubDesert | Tin 77.1%, Iron 4.3%, Gold 3.8%, Platinum 14.9% |
+| Taiga, Tundra | Coal 77.1%, Iron 9.8%, Silver 3.1%, Adamantine 10.1% |
+
+The last ore of each list is its second commonest. It takes every weirdness above its cut-off, and that includes the 2.8% of columns whose weirdness is clamped at 1. As a second ore it never appears, since half a weirdness is 0.5 at most. For the same reason the second ore of a Grassland, Forest or PineForest column is always marble.
 
 ## Step two: the voxel
 
@@ -142,49 +154,53 @@ A carved voxel is air wherever it is, so a cave below sea level is dry even wher
 
 ### The edges of the world
 
-The voxel lookup answers air above y = 255 and below y = -255 without asking the generator, and the world's fill hint tells the streaming policy the same, so chunks out there are never generated.
+Terrain exists from y = -255 to y = 255. Below that every voxel is lava, the floor of the world, and above it every voxel is air. The lava shows wherever a cave reaches the bottom of the terrain, which it does in about one column in 250.
 
-The generator itself returns lava below y = -255. That lava floor is the intended bottom of the world, but the lookup's answer comes first, so it doesn't show. Bringing it back means changing the lookup's lower bound and the fill hint together.
+The generator gives those answers itself. Two shortcuts repeat them, so that nothing is generated where the answer is already known:
+
+- The voxel lookup answers air above y = 255 and lava below y = -255 without making the column's data.
+- The world's fill hint tells the streaming policy that a chunk wholly above the terrain is air and one wholly below it is lava, and neither is generated.
+
+All three read the same two limits, `WORLD_MIN_Y` and `WORLD_MAX_Y` in `src/pcg/mod.rs`.
 
 ## The default world in numbers
 
-These figures come from sampling the default world: 160,801 columns on a grid over a square 200,000 voxels wide around the origin, and 31 million positions for the cave tests.
+These figures come from sampling the default world: 400,000 columns picked at random in a square 200,000 voxels wide around the origin, and 40 million positions picked at random in the same square for the cave tests.
 
 | Measure | Value |
 |---|---|
-| Height offset | -186 to 164, with a median of 16 |
-| Columns with a height offset below sea level | 40% |
-| Squashing factor | 0.03 in 19% of columns, 1 in 19%, with a median of 0.4 |
-| Climate | 69% temperate, 16% cold, 15% hot |
+| Height offset | -186 to 164, with a median of 20. Nine columns in ten lie between -55 and 89 |
+| Columns with a height offset below sea level | 30% |
+| Squashing factor | A median of 0.4, with half of all columns between 0.29 and 0.58. It is 0.03 in 1% of columns and 1 in 1% |
+| Climate | 67% temperate, 17% cold, 16% hot |
 | Positions passing the cheese test | 0.005% |
 | Positions passing the meatball test | 0.5% |
-| Positions passing the spaghetti test | 0.06% |
+| Positions passing the spaghetti test | 0.05% |
 
 | Biome | Share of columns |
 |---|---|
-| Grassland | 26% |
-| Forest | 25% |
-| ScrubDesert | 17% |
-| PineForest | 16% |
-| Taiga | 9% |
-| Tundra | 3% |
-| Savanna | 3% |
+| Grassland | 27% |
+| Forest | 24% |
+| ScrubDesert | 16% |
+| PineForest | 15% |
+| Taiga | 10% |
+| Tundra | 4% |
+| Savanna | 4% |
 | Desert | 1% |
 
 The ground itself reaches about 33 voxels past the height offset at most, so it stays well inside the world's 255 voxels above and below sea level.
 
 ## How the noise behaves
 
-The 2D maps are `HybridMulti<Perlin>` noises from the `noise` crate. `NoiseGenerator` builds them, and it sets their parameters straight on the noise's public fields and not through the crate's setters. Two things follow, and both matter when tuning:
+The 2D maps are `HybridMulti<Perlin>` noises from the `noise` crate. `NoiseGenerator` builds them through the crate's setters, which keep two things in step with the parameters: the number of noise sources follows the octaves, and the output scale follows the octaves and the persistence. The terrain panel changes a noise the same way, by building it again. Writing a parameter straight to the noise's public fields would skip both: the values would come out several times too large, and a seventh octave would panic.
 
-- **Values aren't confined to -1 to 1.** The crate rescales a noise's output when its octaves or persistence are set through the setters. Set on the fields, they leave the scale at the one for the crate's default parameters. In the default world, 26% of continents values fall outside -1 to 1, 12% of erosion values and 37% of peaks and valleys values.
-- **A noise has six octaves at most.** The crate builds six noise sources by default and more only through its setter. Sampling a noise set to seven octaves panics.
+The scale brings nearly all values into the range -1 to 1, but it isn't a hard bound. It counts on Perlin noise seldom nearing its own limits, so a few values in a hundred fall outside. In the default world that is 3% of continents values, 5% of erosion values and 2% of peaks and valleys values.
 
-The first point shapes the default world more than its splines suggest. Since a spline holds its end value past its last key, 13% of columns get the continents' lowest height of -128 and another 13% its highest of 96. The squashing factor sits at one of its two extremes in over a third of columns.
+A spline holds its end value past its last key, so those values sit on the ends of the splines: 1.7% of columns get the continents' lowest height of -128 and another 1.7% its highest of 96, and the squashing factor is at one of its two extremes in 2% of columns.
 
-It also means that raising a map's octaves or persistence makes its values larger as well as rougher, which pushes more columns to the ends of its spline.
+Because the scale follows the parameters, raising a map's octaves or persistence makes its values rougher without making them larger.
 
-The climate maps are clamped to -1 to 1 after sampling. Temperature has a single octave and stays within about ±0.86.
+The climate maps are clamped to -1 to 1 after sampling, which catches between 5% and 6% of humidity and weirdness values. Temperature has a single octave and stays within about ±0.89.
 
 The five 3D noises are plain `Perlin` noises of one octave, with values from -1 to 1.
 
@@ -194,32 +210,30 @@ The terrain panel edits the noise while the game runs. It is an egui window titl
 
 A combo box picks one part of the generator, and the rows below it edit that part:
 
-| Parts | Rows | Effect |
-|---|---|---|
-| Continents, Erosion, Peaks & Valleys | Seed, Octaves (1 to 6), Frequency, Lacunarity, Persistence | All but the seed work |
-| Temperature, Humidity, Weirdness | Seed, Octaves (1 to 6), Frequency | All but the seed work |
-| Density A, B and C, Spaghetti A and B | Seed | None |
-| Cave Thresholds | Cheese, Meatball and Spaghetti thresholds | All work |
+| Parts | Rows |
+|---|---|
+| Continents, Erosion, Peaks & Valleys | Seed, Octaves (1 to 8), Frequency, Lacunarity, Persistence |
+| Temperature, Humidity, Weirdness | Seed, Octaves (1 to 8), Frequency |
+| Density A, B and C, Spaghetti A and B | Seed |
+| Cave Thresholds | Cheese, Meatball and Spaghetti thresholds |
 
-The Seed rows have no effect yet: they change a number stored beside the noise, and nothing builds the noise again from it. The splines and the sample multipliers have no editor.
+A change to a row makes that noise again from its seed and parameters. The seed of a 2D map stops at 4,294,967,264, which is 31 short of the largest seed there is: the `noise` crate adds each octave's number to the seed, and a larger one would overflow. The splines and the sample multipliers have no editor.
 
 Edits go to a working copy, and the world doesn't change until a button is clicked:
 
 - **Apply** puts the working copy in place as the world's noise and regenerates every spawned chunk. The old terrain stays on screen until each chunk's new voxels are ready.
-- **Reset** does the same with the default world.
+- **Revert** throws the unapplied edits away and leaves the world as it is.
+- **Reset** puts the default world in place, as Apply does with the working copy.
 
-Pressing Escape while the panel shows drops the edits that weren't applied. Applied edits last until the game exits: nothing saves them.
+Unapplied edits wait in the working copy while the menu is closed, and are there when the panel next shows. A line under the buttons says which it is: "Unapplied changes" or "No unapplied changes". Applied edits last until the game exits: nothing saves them.
 
 ## Limitations
 
 In one place, the things above that don't work as intended yet:
 
-- The Seed rows of the terrain panel change nothing.
-- Every column gets the first ore of its list, so ores don't vary within a climate.
-- The lava floor is hidden by the lookup's lower bound.
+- The numbers of the default world are placeholders that haven't been tuned. Among the results, the last ore of each list is its second commonest.
 - Five biomes have placeholder surfaces.
 - The cave tests are experimental, and caves below sea level are dry.
-- Noise values leave the range -1 to 1, and a noise can't have more than six octaves.
 - Water, ice, leaves and lava are opaque.
 
 ## Terrain parameters from a file

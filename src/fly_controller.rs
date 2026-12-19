@@ -5,9 +5,9 @@
 //!
 //! The controls are live while the cursor is captured: the mouse looks
 //! around, W, A, S and D move, Space and Left Shift go up and down, and the
-//! mouse wheel changes the speed. Closing the menu captures the cursor, and
-//! Escape releases it as it opens the menu (see [`crate::ui`]). A left click
-//! captures it too, whenever no menu is open and it is free.
+//! mouse wheel changes the speed. The menu alone passes the cursor back and
+//! forth: closing it captures the cursor, and Escape releases the cursor as
+//! it opens the menu (see [`crate::ui`]).
 //!
 //! There is no collision and no gravity: the camera flies through terrain.
 
@@ -21,12 +21,10 @@ use bevy::{
     pbr::AtmosphereSettings,
     post_process::bloom::Bloom,
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use bevy_egui::EguiContexts;
 use bevy_voxel_world::prelude::VoxelWorldCamera;
 
-use crate::{AppState, settings::GameSettings, ui::MenuState, voxel::TerrainWorld};
+use crate::{AppState, settings::GameSettings, voxel::TerrainWorld};
 
 /// Spawns the camera at startup and, from [`AppState::Ready`] on, runs its
 /// controls and keeps [`ControllerSpatialData`] fresh.
@@ -43,10 +41,8 @@ impl Plugin for FlyControllerPlugin {
             )
             .add_systems(
                 Update,
-                (
-                    mouse_capture,
-                    (camera_look, camera_move, camera_speed).run_if(is_camera_captured),
-                )
+                (camera_look, camera_move, camera_speed)
+                    .run_if(is_camera_captured)
                     .run_if(in_state(AppState::Ready)),
             );
     }
@@ -55,10 +51,8 @@ impl Plugin for FlyControllerPlugin {
 /// A snapshot of the camera's transforms and speed, taken every
 /// `refresh_interval` instead of every frame.
 ///
-/// The debug overlays show this snapshot, so they change ten times a second
-/// instead of every frame. They don't read it here, though: the debug UI
-/// copies it into its own config first, a second step left over from an
-/// earlier design.
+/// The debug overlays read this snapshot, so their text changes ten times a
+/// second instead of every frame.
 #[derive(Resource)]
 pub struct ControllerSpatialData {
     /// The camera's global transform at the last refresh.
@@ -137,7 +131,7 @@ pub struct FlyController {
     /// The flight speed, in voxels per second.
     pub speed: f32,
     /// Whether the cursor is locked to the window and the controls are live.
-    /// The menu sets it too, as it opens and closes.
+    /// The menu sets it, as it opens and closes.
     pub captured: bool,
     /// The heading in radians, about +Y. At zero the camera looks along -Z,
     /// which is west, and the angle grows as the camera turns left.
@@ -202,44 +196,6 @@ fn setup(mut commands: Commands, mut scattering_mediums: ResMut<Assets<Scatterin
         Tonemapping::TonyMcMapface,
         Bloom::NATURAL,
     ));
-}
-
-/// Captures the cursor on a left click that neither egui nor an open menu
-/// claims, and releases it on Escape.
-fn mouse_capture(
-    mouse_button_input: Res<ButtonInput<MouseButton>>,
-    key_input: Res<ButtonInput<KeyCode>>,
-    menu_state: Res<MenuState>,
-    mut primary_cursor_options: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    mut query: Query<&mut FlyController>,
-    mut contexts: EguiContexts,
-) {
-    let mut camera = query
-        .single_mut()
-        .expect("A FlyController component should be present before mouse_capture_system is run");
-
-    let ctx = contexts.ctx_mut().expect("Context should be available");
-
-    let ui_wants_input = ctx.egui_wants_pointer_input() || ctx.egui_wants_keyboard_input();
-    // The menu's dimmed backdrop does not make egui want the pointer, so a
-    // click on it must not capture the cursor either.
-    let menu_open = *menu_state != MenuState::Closed;
-
-    if mouse_button_input.just_pressed(MouseButton::Left)
-        && !camera.captured
-        && !ui_wants_input
-        && !menu_open
-    {
-        primary_cursor_options.visible = false;
-        primary_cursor_options.grab_mode = CursorGrabMode::Locked;
-        camera.captured = true;
-    }
-
-    if key_input.just_pressed(KeyCode::Escape) && camera.captured {
-        primary_cursor_options.visible = true;
-        primary_cursor_options.grab_mode = CursorGrabMode::None;
-        camera.captured = false;
-    }
 }
 
 /// Turns the camera by the frame's mouse motion.

@@ -8,21 +8,19 @@ use crate::{
     voxel::TerrainWorld,
 };
 
-/// Outlines the camera's chunk with a green wireframe cube.
+/// Outlines the camera's chunk with a green wireframe cube, while the
+/// outline is switched on.
 ///
-/// A gizmo lasts one frame, so the cube is drawn every frame. The timer
-/// only holds it back for the first refresh interval: it is never reset.
-/// No key hides the outline.
+/// A gizmo lasts one frame, so the cube is drawn every frame. It reads the
+/// camera itself and not the camera snapshot, which would leave the outline
+/// a moment behind as the camera crosses into the next chunk.
 pub fn update_current_chunk_gizmo(
     camera_query: Query<&Transform, With<VoxelWorldCamera<TerrainWorld>>>,
     voxel_world: VoxelWorld<TerrainWorld>,
     config: Res<DebugUiConfig>,
-    time: Res<Time>,
     mut gizmos: Gizmos,
-    mut elapsed: Local<f32>,
 ) {
-    *elapsed += time.delta_secs();
-    if *elapsed < config.refresh_interval {
+    if !config.show_chunk_outline {
         return;
     }
     let Ok(transform) = camera_query.single() else {

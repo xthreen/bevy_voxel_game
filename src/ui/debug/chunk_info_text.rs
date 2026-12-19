@@ -3,7 +3,10 @@
 use bevy::prelude::*;
 use bevy_voxel_world::prelude::VoxelWorld;
 
-use crate::{ui::debug::debug_ui_config::DebugUiConfig, voxel::TerrainWorld};
+use crate::{
+    fly_controller::ControllerSpatialData, ui::debug::debug_ui_config::DebugUiConfig,
+    voxel::TerrainWorld,
+};
 
 /// Marks the chunk line.
 #[derive(Component)]
@@ -13,11 +16,13 @@ pub struct ChunkInfoText;
 ///
 /// The line reads the chunk key of the camera's chunk, as its position in
 /// level-0 chunks and its LOD level, then the world position of the chunk's
-/// minimum corner. It keeps its last text while no chunk covers the camera.
+/// minimum corner. The camera's position comes from the camera snapshot. The
+/// line keeps its last text while no chunk covers the camera.
 pub fn update_chunk_data_text(
     voxel_world: VoxelWorld<TerrainWorld>,
     query: Query<Entity, With<ChunkInfoText>>,
     config: Res<DebugUiConfig>,
+    spatial_data: Res<ControllerSpatialData>,
     time: Res<Time>,
     mut writer: TextUiWriter,
     mut elapsed: Local<f32>,
@@ -33,8 +38,8 @@ pub fn update_chunk_data_text(
     *elapsed = 0.0;
 
     // The finest spawned chunk covering the camera, at whatever LOD level it has.
-    let Some(chunk_key) = voxel_world.chunk_at(config.transform.translation.floor().as_ivec3())
-    else {
+    let camera_voxel = spatial_data.transform.translation.floor().as_ivec3();
+    let Some(chunk_key) = voxel_world.chunk_at(camera_voxel) else {
         return;
     };
     let chunk_pos = chunk_key.position;

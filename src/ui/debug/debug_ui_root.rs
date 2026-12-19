@@ -1,5 +1,5 @@
-//! The panel that holds the debug text lines, and the keys that toggle
-//! them.
+//! The panel that holds the debug text lines, and the keys that toggle the
+//! overlays.
 
 use bevy::prelude::*;
 
@@ -46,8 +46,9 @@ pub fn toggle_debug_ui_root(
     }
 }
 
-/// Toggles the lines with the function keys: F1 the camera line, F2 the
-/// chunk line and F3 the voxel line.
+/// Toggles the overlays with the function keys: F1 the camera line, F2 the
+/// chunk line, F3 the voxel line and F4 the outline around the camera's
+/// chunk.
 pub fn debug_ui_toggle_actions(mut config: ResMut<DebugUiConfig>, keys: Res<ButtonInput<KeyCode>>) {
     if keys.just_pressed(KeyCode::F1) {
         config.show_camera_data = !config.show_camera_data;
@@ -57,5 +58,8 @@ pub fn debug_ui_toggle_actions(mut config: ResMut<DebugUiConfig>, keys: Res<Butt
     }
     if keys.just_pressed(KeyCode::F3) {
         config.show_voxel_data = !config.show_voxel_data;
+    }
+    if keys.just_pressed(KeyCode::F4) {
+        config.show_chunk_outline = !config.show_chunk_outline;
     }
 }

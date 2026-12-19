@@ -1,7 +1,7 @@
 //! [`CaveNoise`], a 3D noise for the terrain's density and its caves.
 
 use bevy_egui::egui;
-use noise::{NoiseFn, Perlin};
+use noise::{NoiseFn, Perlin, Seedable};
 
 use crate::{
     pcg::{NoiseGenerator, NoiseValue3D},
@@ -15,12 +15,8 @@ use crate::{
 /// them all.
 #[derive(Clone, Debug)]
 pub struct CaveNoise {
-    /// The seed the noise was made with.
-    ///
-    /// The terrain panel edits this number, but nothing makes `noise` again
-    /// from it, so an edit doesn't change the terrain yet.
-    pub seed: u32,
-    /// The noise itself.
+    /// The noise itself. The terrain panel changes its seed by making it
+    /// again.
     pub noise: Perlin,
 }
 
@@ -29,7 +25,6 @@ impl CaveNoise {
     /// parameter, so the rest of `noise` is ignored.
     pub fn new(noise: NoiseGenerator) -> Self {
         Self {
-            seed: noise.seed(),
             noise: noise.into(),
         }
     }
@@ -46,10 +41,12 @@ impl From<NoiseGenerator> for CaveNoise {
     }
 }
 
-/// A single row for the seed. Since editing the seed changes nothing yet,
-/// neither does this inspector.
+/// A single row for the seed. A change makes the noise again with the new
+/// seed.
 impl InspectorUi for CaveNoise {
     fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) -> bool {
+        let mut seed = self.noise.seed();
+
         let mut changed = false;
         egui::Grid::new(id.with("cavenoise_grid"))
             .num_columns(2)
@@ -57,10 +54,13 @@ impl InspectorUi for CaveNoise {
             .striped(true)
             .show(ui, |ui| {
                 ui.label("Seed:");
-                changed |= ui.add(egui::DragValue::new(&mut self.seed)).changed();
+                changed |= ui.add(egui::DragValue::new(&mut seed)).changed();
                 ui.end_row();
             });
 
+        if changed {
+            self.noise = NoiseGenerator::new(seed).into();
+        }
         changed
     }
 }

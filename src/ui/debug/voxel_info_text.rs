@@ -1,9 +1,12 @@
 //! The voxel line of the debug panel.
 
 use bevy::prelude::*;
-use bevy_voxel_world::prelude::{VoxelWorld, VoxelWorldCamera};
+use bevy_voxel_world::prelude::VoxelWorld;
 
-use crate::{ui::debug::debug_ui_config::DebugUiConfig, voxel::TerrainWorld};
+use crate::{
+    fly_controller::ControllerSpatialData, ui::debug::debug_ui_config::DebugUiConfig,
+    voxel::TerrainWorld,
+};
 
 /// Marks the voxel line.
 #[derive(Component)]
@@ -11,13 +14,14 @@ pub struct VoxelInfoText;
 
 /// Writes the voxel line, once per refresh interval while it shows.
 ///
-/// A ray is cast from the camera through the middle of the view, and the
-/// line reads the first solid voxel it meets: the voxel, its position and
-/// its distance from the camera. It keeps its last text while the ray meets
-/// nothing.
+/// A ray is cast from the camera along its line of sight, which is through
+/// the middle of the view, and the line reads the first solid voxel it
+/// meets: the voxel, its position and its distance from the camera. The
+/// camera's place and heading come from the camera snapshot. The line keeps
+/// its last text while the ray meets nothing.
 pub fn update_voxel_ui_text(
-    camera_query: Query<&Camera, With<VoxelWorldCamera<TerrainWorld>>>,
     config: Res<DebugUiConfig>,
+    spatial_data: Res<ControllerSpatialData>,
     voxel_world: VoxelWorld<TerrainWorld>,
     query: Query<Entity, With<VoxelInfoText>>,
     time: Res<Time>,
@@ -35,20 +39,13 @@ pub fn update_voxel_ui_text(
     }
     *elapsed = 0.0;
 
-    let Ok(camera) = camera_query.single() else {
-        return;
-    };
-    let Some(viewport_size) = camera.logical_viewport_size() else {
-        return;
-    };
-    let Ok(ray) = camera.viewport_to_world(&config.global_transform, viewport_size * 0.5) else {
-        return;
-    };
+    let camera_transform = spatial_data.global_transform;
+    let ray = Ray3d::new(camera_transform.translation(), camera_transform.forward());
 
     for entity in &query {
         if let Some(result) = voxel_world.raycast(ray, &|(_pos, _vox)| _vox.is_solid()) {
             let position = result.position;
-            let distance = position.distance(config.global_transform.translation());
+            let distance = position.distance(ray.origin);
             *writer.text(entity, 1) = format!("{:?}: {position:.2}, {distance:.2}", result.voxel);
         }
     }

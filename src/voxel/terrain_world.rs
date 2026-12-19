@@ -14,8 +14,8 @@ use bevy_voxel_world::{
 };
 
 use crate::{
-    pcg::{BlockMaterial, WorldNoise},
-    voxel::get_voxel_fn::{WORLD_MAX_Y, WORLD_MIN_Y, get_voxel_fn},
+    pcg::{BlockMaterial, WORLD_MAX_Y, WORLD_MIN_Y, WorldNoise},
+    voxel::get_voxel_fn::get_voxel_fn,
 };
 
 /// The voxel world's configuration resource, which also holds the terrain's
@@ -91,8 +91,7 @@ impl VoxelWorldConfig for TerrainWorld {
                 return Box::new(move |_, _| uniform);
             }
 
-            let noise = Arc::clone(&noise);
-            get_voxel_fn(noise.into(), chunk_pos, lod_level)
+            get_voxel_fn(Arc::clone(&noise), chunk_pos, lod_level)
         })
     }
 
@@ -144,13 +143,17 @@ impl VoxelWorldConfig for TerrainWorld {
         }
     }
 
-    /// Chunks wholly outside the terrain's height range hold only air, so the
-    /// streaming policy can pass through them without generating them.
+    /// Chunks wholly outside the terrain's height range hold one voxel
+    /// throughout: air above it, and the lava of the world's floor below it.
+    /// The streaming policy passes through the first and stops at the
+    /// second, and generates neither.
     fn chunk_fill_hint(&self, key: ChunkKey) -> FillHint<Self::MaterialIndex> {
         let min_y = key.min_voxel().y;
         let max_y = min_y + key.voxel_extent() - 1;
-        if min_y > WORLD_MAX_Y || max_y < WORLD_MIN_Y {
+        if min_y > WORLD_MAX_Y {
             FillHint::Uniform(WorldVoxel::Air)
+        } else if max_y < WORLD_MIN_Y {
+            FillHint::Uniform(WorldVoxel::Solid(BlockMaterial::Lava))
         } else {
             FillHint::Unknown
         }

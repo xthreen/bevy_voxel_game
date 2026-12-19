@@ -50,6 +50,12 @@ pub use noise_generator::NoiseGenerator;
 pub use spline_generator::SplineGenerator;
 pub use world_noise::WorldNoise;
 
+/// The highest voxel that can hold terrain. Everything above it is air.
+pub const WORLD_MAX_Y: i32 = 255;
+/// The lowest voxel that can hold terrain. Everything below it is lava, the
+/// floor of the world.
+pub const WORLD_MIN_Y: i32 = -255;
+
 /// A 3D noise that can be sampled at a voxel position.
 pub trait NoiseValue3D {
     /// The noise at the voxel `(x, y, z)`.
