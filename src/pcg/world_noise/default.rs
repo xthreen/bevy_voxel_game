@@ -10,6 +10,9 @@ use crate::pcg::{CaveThresholds, NoiseGenerator, SplineGenerator, WorldNoise};
 ///
 /// Each height map's spline lists pairs of a noise value and the height it
 /// stands for, in voxels. Sea level is at height 0.
+///
+/// The numbers are placeholders. They were set by eye, the splines before
+/// the noise's scale was put right, and haven't been measured or tuned.
 impl Default for WorldNoise {
     fn default() -> Self {
         Self {

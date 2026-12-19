@@ -2,7 +2,7 @@
 
 A voxel game in the making, built on [Bevy](https://bevyengine.org) 0.20 and a fork of [`bevy_voxel_world`](https://github.com/splashdust/bevy_voxel_world).
 
-So far it is the foundation of a game: procedurally generated terrain with biomes and caves, streamed around a free-flying camera at several levels of detail, under a sky with a day and night cycle. Gameplay is still to come. The name is a working title, and so is the "BevyCraft" in the window's title bar.
+So far it is the foundation of a game: procedurally generated terrain with biomes and caves, streamed around a free-flying camera at several levels of detail, under a sky with a day and night cycle. Gameplay is still to come. The name is a working title.
 
 ## Getting the code
 
@@ -43,6 +43,7 @@ The game opens on its menu. **Resume** closes it and gives the mouse to the came
 | F1 | Show or hide the camera's position and rotation |
 | F2 | Show or hide the chunk the camera is in |
 | F3 | Show or hide the voxel under the centre of the view |
+| F4 | Show or hide the outline around the chunk the camera is in |
 
 The camera flies through terrain: there is no collision and no gravity yet.
 
@@ -51,15 +52,15 @@ The camera flies through terrain: there is no collision and no gravity yet.
 - A **compass** along the top. North is +X.
 - The **frame rate** and **frame time** in the top left corner. The frame rate turns yellow under 60 and red under 30.
 - A **speed bar** on the left edge.
-- A green **outline** around the chunk the camera is in.
+- A green **outline** around the chunk the camera is in, once F4 switches it on.
 - The **menu**, with a settings screen.
-- The **terrain panel**, which shows whenever the menu is open. It edits the terrain's noise while the game runs: change a value, then **Apply** to regenerate the world with it or **Reset** to return to the default. See [the terrain guide](docs/terrain-generation.md#the-terrain-panel).
+- The **terrain panel**, which shows whenever the menu is open. It edits the terrain's noise while the game runs: change a value, then **Apply** to regenerate the world with it, **Revert** to drop the change, or **Reset** to return to the default. A line under the buttons says whether changes are waiting to be applied. See [the terrain guide](docs/terrain-generation.md#the-terrain-panel).
 
 ## Settings
 
 The settings screen sets the field of view, the mouse sensitivity, the window mode and a master volume, which does nothing yet since the game has no sound.
 
-Settings take effect as you change them and are saved to `settings.ron` in your platform's configuration folder. On Linux that is `~/.config/gcd_voxel_game/settings.ron`:
+Settings take effect as you change them and save themselves: a second after the last change, and again as the game exits if anything is still unsaved. There is no Save button. They go to `settings.ron` in your platform's configuration folder. On Linux that is `~/.config/gcd_voxel_game/settings.ron`:
 
 ```ron
 (
@@ -70,7 +71,7 @@ Settings take effect as you change them and are saved to `settings.ron` in your 
 )
 ```
 
-Saving has rough edges for now, which [the architecture guide](docs/architecture.md#settings) lists. In short: click **Save** before you leave the settings screen.
+The file is yours to edit. The game writes it with the defaults the first time it runs, so there is always one to read, and a setting left out of it takes its default. The game never writes over a file it can't read: when a setting next changes, it renames that file to `settings.ron.bak` and writes a new one. [The architecture guide](docs/architecture.md#settings) describes how saving works.
 
 ## Documentation
 

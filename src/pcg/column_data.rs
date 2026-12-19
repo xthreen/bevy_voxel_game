@@ -47,10 +47,10 @@ impl ColumnPalette {
     ///
     /// The sea freezes over in the Tundra, whose water surface is ice.
     ///
-    /// Both ores come from
-    /// [`Biome::get_ore_for_biome`], the second at half the weirdness. With
-    /// the weirdness the generator passes today, the two are always the same
-    /// ore.
+    /// Both ores come from [`Biome::get_ore_for_biome`], the second at half
+    /// the weirdness. Halving brings the weirdness back towards the start of
+    /// the biome's list, so the second ore is the same as the first or a
+    /// commoner one.
     pub fn from_biome(biome: Biome, weirdness: f32) -> Self {
         let surface = match biome {
             Biome::Grassland => BlockMaterial::Grass,

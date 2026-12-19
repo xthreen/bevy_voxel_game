@@ -28,7 +28,7 @@ There are no tests. The `dev` feature turns on `bevy/dynamic_linking` and must l
 - `voxel/terrain_world.rs` is the game's `VoxelWorldConfig`: spawn distances, LOD choice, texture atlas and the voxel lookup delegate. `voxel/get_voxel_fn.rs` builds the per-chunk lookup closure, caching per-column data; it assumes the library's default chunk data shape (sample spacing `1 << lod_level`) and leaves padding unset above level 0 so those chunks draw skirts.
 - `pcg/` is terrain generation: `WorldNoise` bundles the height maps (continents, erosion, peaks/valleys), biome maps and cave noises; `Generator2D` produces per-column data and `Generator3D` the voxel at a position. `TerrainWorld` holds it as `Arc<WorldNoise>`.
 - Changing noise at runtime (the terrain config UI) triggers `ForceWorldRebuildEvent`, whose observer calls `VoxelWorld::regenerate_chunks`.
-- `settings.rs` loads and saves `GameSettings` as RON at the platform config dir (`settings.ron`), saving on an IO task after changes.
+- `settings.rs` loads and saves `GameSettings` as RON at the platform config dir (`settings.ron`). It saves on an IO task once the settings have gone a second without changing, and once more as the app exits. There is no save button.
 
 ## Documentation
 

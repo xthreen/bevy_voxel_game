@@ -3,7 +3,9 @@
 //!
 //! It shows whenever the menu is open. Edits go to a working copy of the
 //! noise and change nothing in the world until Apply swaps the copy in and
-//! regenerates the chunks.
+//! regenerates the chunks. The working copy outlives the panel: closing the
+//! menu and opening it again shows the same edits, still waiting. A line
+//! under the buttons says whether any are.
 
 use std::sync::Arc;
 
@@ -37,7 +39,7 @@ pub struct TerrainConfigUiResource {
     /// close button hides it until the menu next changes screen.
     pub open: bool,
     /// Whether the working copy has edits that aren't applied. It enables
-    /// Apply.
+    /// Apply and Revert, and the line under the buttons reports it.
     pub changed: bool,
     /// Whether the world still has its default noise. Reset is disabled
     /// while it does and there are no edits, since it would change nothing.
@@ -70,25 +72,27 @@ fn menu_state_observer(_on: On<NavigateMenu>, mut config: ResMut<TerrainConfigUi
 /// Draws the panel and acts on its buttons.
 ///
 /// `pending` is the working copy of the noise: a clone of the world's,
-/// taken when the panel has none, which the widgets edit.
+/// taken when the panel has none, which the widgets edit. It is kept while
+/// the panel is hidden, so unapplied edits last until a button deals with
+/// them.
 ///
 /// - Apply puts the working copy into [`TerrainWorld::noise`] and triggers
 ///   [`ForceWorldRebuildEvent`].
-/// - Reset does the same with the default noise.
-/// - Escape, pressed while the panel shows, throws the unapplied edits
-///   away.
+/// - Revert throws the unapplied edits away: the working copy goes back to
+///   the world's noise, and the world isn't touched.
+/// - Reset puts the default noise into the world, as Apply does with the
+///   working copy.
+///
+/// Under the buttons, a line says whether there are unapplied edits. It is
+/// what tells the player that edits made before the menu last closed are
+/// still waiting.
 fn terrain_config_window_system(
     mut commands: Commands,
     mut contexts: EguiContexts,
-    keys: Res<ButtonInput<KeyCode>>,
     mut terrain: ResMut<TerrainWorld>,
     mut config: ResMut<TerrainConfigUiResource>,
     mut pending: Local<Option<WorldNoise>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) && config.open {
-        *pending = Some((*terrain.noise).clone())
-    }
-
     if !config.open {
         return;
     }
@@ -124,6 +128,12 @@ fn terrain_config_window_system(
                             clear_pending = true;
                         }
                     });
+                    ui.add_enabled_ui(changed, |ui: &mut Ui| {
+                        if ui.button("Revert").clicked() {
+                            changed = false;
+                            clear_pending = true;
+                        }
+                    });
                     ui.add_enabled_ui(changed || !default, |ui: &mut Ui| {
                         if ui.button("Reset").clicked() {
                             terrain.noise = Arc::new(WorldNoise::default());
@@ -135,6 +145,12 @@ fn terrain_config_window_system(
                         }
                     });
                 });
+                // After the buttons, so that it shows what they have just done.
+                if changed {
+                    ui.colored_label(ui.visuals().warn_fg_color, "Unapplied changes");
+                } else {
+                    ui.weak("No unapplied changes");
+                }
             },
         );
     if clear_pending {

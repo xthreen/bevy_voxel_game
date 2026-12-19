@@ -99,49 +99,57 @@ impl Biome {
         }
     }
 
-    /// The ore this biome has at a given `weirdness`.
+    /// The ore this biome has at a given `weirdness`, a noise value from -1
+    /// to 1.
     ///
     /// The temperate, arid and polar biomes each have their own list of
-    /// ores, and a higher weirdness picks one further down the list.
+    /// ores. A weirdness below the list's first cut-off, which is most of
+    /// the range, gives the first and commonest ore. From there a higher
+    /// weirdness picks an ore further down the list:
     ///
-    /// The lists step at weirdness values from 10 to 22, a scale nothing
-    /// produces yet. The generator passes a weirdness between -1 and 1, so
-    /// today every temperate biome gets marble, every arid one tin and
-    /// every polar one coal.
+    /// | Biomes | Ores, with the weirdness each ends at |
+    /// |---|---|
+    /// | Grassland, Forest, PineForest | Marble (0.6), Clay (0.68), Coal (0.76), Iron (0.8), Copper (0.88), then Silver |
+    /// | Desert, Savanna, ScrubDesert | Tin (0.4), Iron (0.48), Gold (0.56), then Platinum |
+    /// | Taiga, Tundra | Coal (0.4), Iron (0.6), Silver (0.68), then Adamantine |
+    ///
+    /// The cut-offs are placeholders that haven't been tuned. As they stand,
+    /// the last ore of each list is its second commonest, since it takes
+    /// every weirdness above its cut-off.
     pub fn get_ore_for_biome(&self, weirdness: f32) -> BlockMaterial {
         match self {
             Biome::Grassland | Biome::Forest | Biome::PineForest => {
-                if weirdness < 15. {
+                if weirdness < 0.6 {
                     BlockMaterial::Marble
-                } else if weirdness < 17. {
+                } else if weirdness < 0.68 {
                     BlockMaterial::Clay
-                } else if weirdness < 19. {
+                } else if weirdness < 0.76 {
                     BlockMaterial::Coal
-                } else if weirdness < 20. {
+                } else if weirdness < 0.8 {
                     BlockMaterial::Iron
-                } else if weirdness < 22. {
+                } else if weirdness < 0.88 {
                     BlockMaterial::Copper
                 } else {
                     BlockMaterial::Silver
                 }
             }
             Biome::Desert | Biome::Savanna | Biome::ScrubDesert => {
-                if weirdness < 10. {
+                if weirdness < 0.4 {
                     BlockMaterial::Tin
-                } else if weirdness < 12. {
+                } else if weirdness < 0.48 {
                     BlockMaterial::Iron
-                } else if weirdness < 14. {
+                } else if weirdness < 0.56 {
                     BlockMaterial::Gold
                 } else {
                     BlockMaterial::Platinum
                 }
             }
             Biome::Taiga | Biome::Tundra => {
-                if weirdness < 10. {
+                if weirdness < 0.4 {
                     BlockMaterial::Coal
-                } else if weirdness < 15. {
+                } else if weirdness < 0.6 {
                     BlockMaterial::Iron
-                } else if weirdness < 17. {
+                } else if weirdness < 0.68 {
                     BlockMaterial::Silver
                 } else {
                     BlockMaterial::Adamantine

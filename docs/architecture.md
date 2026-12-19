@@ -46,19 +46,18 @@ The modules depend on each other in a few places only:
 |---|---|
 | `Startup` | The window icon is set. The sun, the atmosphere, the camera and the frame time label spawn. |
 | `OnEnter(Ready)` | Settings load from their file. The compass, the debug panel and the speed bar spawn. The overlays and egui get the VT323 font, and egui its style. |
-| `PreUpdate`, in `Ready` | The camera snapshot refreshes, every 100 ms, and is copied on to the debug overlays' config. |
+| `PreUpdate`, in `Ready` | The camera snapshot refreshes, every 100 ms. |
 | `Update`, always | The day cycle turns the sun and recolours the fog. The frame time label updates. |
-| `Update`, in `Ready` | Cursor capture and the camera's controls. Settings are applied when they change. The compass, the debug lines and the speed bar update. The frame rate text is coloured. |
+| `Update`, in `Ready` | The camera's controls. Settings are applied when they change, and saved once they have stopped changing. The compass, the debug overlays and the speed bar update. The frame rate text is coloured. |
 | `EguiPrimaryContextPass`, always | The Escape key steps the menu. The menu and the terrain panel are drawn. |
+| `Last`, in `Ready` | In the frame the app exits, settings that aren't saved yet are written. |
 | The library's own schedule | Chunks spawn, generate, mesh and retire. |
 
-Four events connect systems that don't run in a fixed order. All four are handled by observers, in the frame that triggers them:
+Two events connect systems that don't run in a fixed order. Both are handled by observers, in the frame that triggers them:
 
 | Event | Triggered by | Handled by |
 |---|---|---|
 | `NavigateMenu(MenuState)` | The Escape key and the menu's buttons | `handle_menu_navigation`, which sets `MenuState` and moves the cursor between menu and camera; and the terrain panel, which opens and closes with the menu |
-| `ConfigUpdate` | `settings_application_system`, after applying the settings | `config_save_dispatcher`, which decides whether to save now |
-| `SaveSettings` | `config_save_dispatcher`, and the settings screen's Save button | `handle_save_settings`, which writes the file on an IO task |
 | `ForceWorldRebuildEvent` | The terrain panel's Apply and Reset buttons | `regenerate_voxel_world`, which regenerates every spawned chunk |
 
 ## The voxel world
@@ -73,7 +72,7 @@ Four events connect systems that don't run in a fixed order. All four are handle
 | Protected radius | 4 chunks | Chunks this close spawn in or out of view, and are never retired |
 | Despawn strategy | `FarAway` | Only distance retires a chunk, so turning around regenerates nothing |
 | LOD level | Rings, see below | Coarser chunks farther out |
-| Fill hint | Air above y = 255 and below y = -255 | The streaming policy passes through those chunks without generating them |
+| Fill hint | Air above y = 255, lava below y = -255 | The streaming policy generates neither: it passes through the air and stops at the lava |
 | Material | `BlockMaterial` | Twenty materials, one byte each |
 | Texture | `textures/voxel_atlas.png`, 21 tiles | One tile per material, plus a top and a side for grass |
 | Chunks under the world root | No | Saves transform propagation over a large, busy hierarchy |
@@ -88,7 +87,7 @@ The game enables none of the library's optional features. In particular there is
 4. The task calls the lookup for every voxel it samples, the chunk's padding included. For each one the lookup answers, in order:
    - the voxel the chunk already had there, if any;
    - `Unset`, in the padding of a chunk above LOD level 0;
-   - air, above y = 255 and below y = -255;
+   - air above y = 255, and lava below y = -255;
    - otherwise, the generator's voxel.
 5. For the last case, the lookup makes the column's `ColumnData` with `Generator2D` the first time it meets the column, and keeps it in a per-chunk cache. It then calls `Generator3D` with the column's data and the position.
 
@@ -130,7 +129,7 @@ The cursor belongs either to the menu or to the camera:
 - Closing the menu (the Resume button, or Escape on the main screen) locks the cursor and sets `captured`.
 - Escape while flying frees the cursor and opens the menu.
 
-A left click also captures the cursor when no menu is open and egui doesn't want the pointer. It predates the menu, which now covers the same case.
+Nothing but the menu passes the cursor from one to the other.
 
 Movement follows the camera's own axes, so Space rises along the top of the view and not along world +Y. There is no collision and no gravity.
 
@@ -144,17 +143,18 @@ The sun's light is white. Bevy's atmosphere, which the camera renders, reddens i
 
 `GameSettings` is a resource holding the field of view, the mouse sensitivity, a master volume and the window mode. It lives in `settings.ron` in the platform's configuration folder (`~/.config/gcd_voxel_game/` on Linux), written as RON.
 
-1. On entering `Ready`, the file is loaded over the defaults. A file that is missing, unreadable or doesn't parse leaves the defaults in place.
-2. Whenever the resource changes, `settings_application_system` applies the field of view to the camera and the window mode to the window, then triggers `ConfigUpdate`.
-3. `config_save_dispatcher` answers with `SaveSettings`, unless a save is running or one started in the last ten seconds.
-4. `handle_save_settings` serialises the settings and writes them on the IO task pool: to a temporary file first, which is then renamed over `settings.ron`, so a failed write leaves the old file whole.
+1. On entering `Ready`, the file is loaded over the defaults. A field the file leaves out keeps its default, so a file from before a setting was added still loads. A file that is missing, unreadable or doesn't parse leaves all the defaults in place. A missing file is then written with them. One that is unreadable or doesn't parse is left where it is until a setting changes. The save that follows never writes over it: it renames the file to `settings.ron.bak` first, or to `settings.ron.bak.1` and so on where that name is taken, so a file the player wrote by hand is kept.
+2. Whenever the resource changes, `apply_settings` applies the field of view to the camera and the window mode to the window, and schedules a save for one second later.
+3. `autosave_settings` saves when that second has passed without another change. A slider that is being dragged keeps pushing the save back, so the file is written once, when the dragging stops.
+4. `save_settings_on_exit` runs in the frame the app exits and writes whatever isn't saved yet, so a change made just before quitting isn't lost.
 
-Saving on change is the intended design, and the settings screen's Save button is a leftover from before it. The design isn't complete, though:
+There is no Save button. The game remembers what the file holds and writes only when the settings differ from it. A save that fails is tried again after ten seconds.
 
-- **A skipped save isn't retried.** A change made within ten seconds of the last save is written only when the settings change again later, or when Save is clicked. Change a setting and quit within ten seconds, and the change can be lost.
-- **The settings screen marks the settings changed every frame.** It takes the resource mutably each frame it is open, and Bevy counts that as a change. While the screen shows, the settings are applied every frame and saved every ten seconds, changed or not. This masks the first problem for as long as the screen stays open.
-- **The master volume does nothing.** There is no audio yet.
-- **Every field is required in the file.** After a field is added to `GameSettings`, older files no longer parse, and the game starts from the defaults.
+A save serialises the settings and writes them on the IO task pool: to a temporary file first, which is then renamed over `settings.ron`, so a failed write leaves the old file whole. The save at exit does the same on the main thread, after waiting for any save still running.
+
+The settings screen edits a copy of the settings and writes it back only when a control changed it. Writing the resource every frame would count as a change every frame, and the settings would be applied and saved for as long as the screen showed.
+
+One setting does nothing: the master volume. There is no audio yet.
 
 ## Interface
 
@@ -164,9 +164,9 @@ The interface is of two kinds. The menu and the terrain panel are egui windows. 
 - **Terrain panel** (`ui/terrain_config.rs`). An egui window that shows whenever the menu is open. [The terrain guide](terrain-generation.md#the-terrain-panel) describes it.
 - **Compass** (`ui/compass.rs`). A strip of texture across the top, drawn by a UI material whose shader scrolls it to the camera's yaw. North is +X.
 - **Performance readouts** (`ui/instrument.rs`). Bevy's FPS overlay, coloured by the frame rate, and a frame time label built the same way and placed beside the overlay's graph.
-- **Debug overlays** (`ui/debug/`). Three text lines toggled by F1 to F3 (camera, chunk, voxel under the centre of the view), a speed bar and an outline around the camera's chunk.
+- **Debug overlays** (`ui/debug/`). Three text lines toggled by F1 to F3 (camera, chunk, voxel under the centre of the view), an outline around the camera's chunk toggled by F4, and a speed bar. The lines and the outline start hidden.
 
-The debug overlays don't read the camera directly. `fly_controller` copies the camera's transforms and speed into `ControllerSpatialData` every 100 ms, and the debug UI copies that again into its own `DebugUiConfig`. The second copy is a leftover: the overlays could read the first.
+The text lines and the speed bar don't read the camera directly. `fly_controller` copies the camera's transforms and speed into `ControllerSpatialData` every 100 ms, and they read that snapshot, so their figures hold still long enough to read. The chunk outline reads the camera itself, to move with it.
 
 A value becomes editable in the terrain panel by implementing `ui::InspectorUi`, whose one method draws the value's egui widgets and returns whether it changed. `ui::DisplayUi` adds a window title and a list of named parts.
 
@@ -175,7 +175,7 @@ A value becomes editable in the terrain panel by implementing `ui::InspectorUi`,
 - One voxel is one world unit. +Y is up.
 - North is +X, east +Z, south -X and west -Z. The compass and the sun's path agree on this.
 - The camera's yaw is zero looking along -Z, which is west, and grows as it turns left.
-- Sea level is y = 0. Terrain exists from y = -255 to y = 255.
+- Sea level is y = 0. Terrain exists from y = -255 to y = 255, over a floor of lava and under open air.
 - A chunk is 32 voxels on a side at LOD level 0.
 
 ## Known limitations
@@ -184,34 +184,26 @@ These are the places where the code doesn't yet do what it is meant to. Each is 
 
 Terrain:
 
-- **Seeds can't be changed in the terrain panel.** Its Seed fields edit a number that nothing builds the noise from. For the five 3D noises the seed is the only field, so their entries do nothing.
-- **Ores don't vary.** The ore lists step at weirdness values from 10 to 22, but the weirdness passed in lies between -1 and 1. Every temperate biome gets marble, every arid one tin and every polar one coal.
-- **The lava floor doesn't show.** The generator makes lava below y = -255, the intended floor of the world, but the voxel lookup and the fill hint both answer air there first.
+- **The default world's numbers are placeholders.** The splines, the noise parameters and the ore cut-offs were set by eye and haven't been measured or tuned, and the splines date from before the noise's scale was put right. One result is that the last ore of each list is its second commonest: [the terrain guide](terrain-generation.md#palette) has the shares. Tuning waits for tools to measure with, the first of the [plans](#planned) below.
 - **Several biomes have placeholder surfaces**, picked only to tell the biomes apart: leaves, coal, wood, gold and platinum.
 - **The cave tests are experimental.** What each does and its cut-off are still being tuned. Caves carved below sea level are air, not water.
-- **Noise values leave the range -1 to 1**, because the noise parameters are set without the `noise` crate rescaling its output. The splines hold their end values there. The same shortcut caps a noise at six octaves: a seventh panics.
-- **Water, ice, leaves and lava are opaque**, as no material is declared translucent.
+- **Water, ice, leaves and lava are opaque.** No material is declared translucent, and the tiles of the texture atlas have no transparency to draw one with.
 
-Settings: see [Settings](#settings) above.
+Settings:
 
-Leftovers, which work but serve no purpose now:
+- **The master volume does nothing.** There is no audio yet.
 
-- The `ArcSwap` around the noise in `get_voxel_fn`. A plain `Arc` would do.
-- The second copy of the camera snapshot, into `DebugUiConfig`, and that config's `speed` field, which nothing reads.
-- `ConfigUpdateTracker::last_update`, written but never read, and `HeightMap::_set_spline`, never called.
-- The left click that captures the cursor.
+Leftovers, which serve no purpose now:
+
 - `assets/textures/smol_voxel_atlas.png` and most of `assets/icons/`, which no code refers to.
-
-Smaller things:
-
-- The outline around the camera's chunk can't be switched off.
-- Pressing Escape with the terrain panel open drops its unapplied edits.
-- The window's title, "BevyCraft", is a placeholder.
 
 ## Planned
 
+- World-tuning tools, in a crate of their own beside the game. They are to measure and picture what the generator's numbers do, such as each ore's share of columns, without the game being recompiled for every change. They come before any more tuning of the default world.
+- Fluids, after the tools. Water and lava are solid voxels now, and caves below sea level are dry.
+- A world seed. Each noise has its own seed now, and how one seed would set them all isn't decided.
+- Key bindings that can be changed, and probably the text the player sees moved out of the code. Both are fixed in the code now.
 - Gameplay. What exists is the world to put it in.
 - Terrain parameters loaded from a file. `assets/world_params.ron` is an early sketch of it that nothing reads yet.
 - Web and Android builds. The window settings, the `webgl2` feature and the size-optimised `release` profile are in place for them. The page and the packaging are not.
-- Proper surface blocks for every biome, and the lava floor.
-- Settings that always reach their file without a Save button.
+- Proper surface blocks for every biome.

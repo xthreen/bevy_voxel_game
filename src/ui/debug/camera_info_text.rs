@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::ui::debug::debug_ui_config::DebugUiConfig;
+use crate::{fly_controller::ControllerSpatialData, ui::debug::debug_ui_config::DebugUiConfig};
 
 /// Marks the camera line.
 #[derive(Component)]
@@ -12,11 +12,12 @@ pub struct CameraInfoText;
 ///
 /// The line reads `Pos`, the camera's position; `Dist`, its horizontal
 /// distance from the world's origin; and `Rot`, its yaw, pitch and roll in
-/// radians.
+/// radians. All three come from the camera snapshot.
 pub fn update_camera_ui(
     query: Query<Entity, With<CameraInfoText>>,
     time: Res<Time>,
     config: Res<DebugUiConfig>,
+    spatial_data: Res<ControllerSpatialData>,
     mut writer: TextUiWriter,
     mut elapsed: Local<f32>,
 ) {
@@ -31,8 +32,8 @@ pub fn update_camera_ui(
     *elapsed = 0.0;
 
     for entity in &query {
-        let rot = config.transform.rotation.to_euler(EulerRot::YXZ);
-        let position = config.transform.translation;
+        let rot = spatial_data.transform.rotation.to_euler(EulerRot::YXZ);
+        let position = spatial_data.transform.translation;
         let distance = (position.x.powf(2.) + position.z.powf(2.)).sqrt();
         *writer.text(entity, 1) = format!(
             "Pos: {:.2}, Dist: {:.2}, Rot: [{:.2}, {:.2}, {:.2}]",

@@ -5,7 +5,7 @@
 //! the generator to the voxels a chunk actually needs, and makes each
 //! column's data once however many of the column's voxels are asked for.
 
-use arc_swap::ArcSwap;
+use std::sync::Arc;
 
 use bevy::math::IVec3;
 use bevy_voxel_world::{
@@ -13,17 +13,7 @@ use bevy_voxel_world::{
     prelude::{LodLevel, WorldVoxel},
 };
 
-use crate::pcg::{BlockMaterial, Generator2D, Generator3D, WorldNoise};
-
-/// Voxels above this height are air.
-pub const WORLD_MAX_Y: i32 = 255;
-/// Voxels below this height are air.
-///
-/// The generator has a lava floor for these heights, which is the intended
-/// bottom of the world. It doesn't show yet: the lookup returns air here
-/// before it asks the generator, and the world's fill hint calls the chunks
-/// below this height air as well.
-pub const WORLD_MIN_Y: i32 = -255;
+use crate::pcg::{BlockMaterial, Generator2D, Generator3D, WORLD_MAX_Y, WORLD_MIN_Y, WorldNoise};
 
 /// The side of the column cache: a chunk's columns plus a padding column on
 /// each side.
@@ -50,18 +40,15 @@ pub type VoxelBox = Box<
 ///    that runs again without regenerating samples no noise.
 /// 2. `Unset` in the padding of a chunk above level 0, and at any column
 ///    outside the sampled range.
-/// 3. Air above [`WORLD_MAX_Y`] and below [`WORLD_MIN_Y`].
+/// 3. Air above [`WORLD_MAX_Y`] and lava below [`WORLD_MIN_Y`]. The generator
+///    gives the same answers there. Giving them here saves making the
+///    column's data for a voxel that doesn't need it.
 /// 4. The generator's voxel, from the column's cached
 ///    [`ColumnData`](crate::pcg::ColumnData).
 ///
-/// The lookup reads `noise_container` once, when it is built, and keeps that
-/// noise for its whole life. The `ArcSwap` is a leftover: nothing swaps it,
-/// and a plain `Arc` would do the same.
-pub fn get_voxel_fn(
-    noise_container: ArcSwap<WorldNoise>,
-    chunk_pos: IVec3,
-    lod_level: LodLevel,
-) -> VoxelBox {
+/// The lookup keeps `noise` for its whole life, so a change to the world's
+/// noise reaches a chunk only through a new lookup.
+pub fn get_voxel_fn(noise: Arc<WorldNoise>, chunk_pos: IVec3, lod_level: LodLevel) -> VoxelBox {
     let extent = CHUNK_SIZE_I << lod_level;
     let chunk_min = chunk_pos * CHUNK_SIZE_I;
     let chunk_max = chunk_min + IVec3::splat(extent);
@@ -70,8 +57,6 @@ pub fn get_voxel_fn(
     let skirt_enabled = lod_level > 0;
     // The local x and z of the sampled columns, padding included.
     let columns = -(1 << lod_level)..=extent;
-
-    let noise = noise_container.load();
 
     // One slot per sampled column, filled the first time the column is asked
     // for.
@@ -102,7 +87,7 @@ pub fn get_voxel_fn(
             return WorldVoxel::Air;
         }
         if pos.y < WORLD_MIN_Y {
-            return WorldVoxel::Air;
+            return WorldVoxel::Solid(BlockMaterial::Lava);
         }
 
         let column_x = ((local_x >> lod_level) + 1) as usize;

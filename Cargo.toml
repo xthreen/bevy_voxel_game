@@ -99,7 +99,6 @@ log = { version = "0.4.35", features = [
 ] }
 
 mimalloc = { version = "0.1.52", default-features = false }
-arc-swap = "1.9.5"
 serde = { version = "1.0.230", features = ["derive"] }
 ron = "0.12.3"
 tempfile = "3.27.0"

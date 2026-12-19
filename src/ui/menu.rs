@@ -11,7 +11,7 @@ use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 
 use crate::fly_controller::FlyController;
 
-use crate::settings::{GameSettings, SaveSettings};
+use crate::settings::GameSettings;
 use crate::ui::{MenuState, NavigateMenu};
 
 /// Draws the menu and handles [`NavigateMenu`].
@@ -27,14 +27,15 @@ impl Plugin for MenuPlugin {
 /// Draws the backdrop and the window of the current screen, unless the menu
 /// is closed.
 ///
-/// `dirty` is whether a setting has changed since Save was last clicked,
-/// which is what enables the Save button.
+/// The settings screen edits a copy of the settings, which is written back
+/// only when it differs. Writing the resource every frame would have Bevy
+/// count it as changed every frame, and the settings would be applied and
+/// saved over and over while the screen shows.
 fn render_menu_system(
     mut contexts: EguiContexts,
     state: Res<MenuState>,
     mut settings: ResMut<GameSettings>,
     mut commands: Commands,
-    dirty: Local<bool>,
 ) {
     if *state == MenuState::Closed {
         return;
@@ -68,7 +69,9 @@ fn render_menu_system(
             match *state {
                 MenuState::Main => render_main_menu(ui, &mut commands),
                 MenuState::Settings => {
-                    render_settings_menu(ui, &mut settings, &mut commands, dirty)
+                    let mut edited = *settings;
+                    render_settings_menu(ui, &mut edited, &mut commands);
+                    settings.set_if_neq(edited);
                 }
                 MenuState::Closed => unreachable!(),
             }
@@ -99,21 +102,13 @@ fn render_main_menu(ui: &mut egui::Ui, commands: &mut Commands) {
     });
 }
 
-/// The settings screen: a control for each of the [`GameSettings`], with
-/// Back and Save buttons.
+/// The settings screen: a control for each of the [`GameSettings`], and a
+/// Back button.
 ///
-/// The controls write straight to the settings, which take effect and save
-/// themselves as [`crate::settings`] describes. The Save button is a
-/// leftover from before the settings did that.
-///
-/// The caller passes the settings by mutable reference every frame, which
-/// Bevy counts as a change to them whether or not a control moved.
-fn render_settings_menu(
-    ui: &mut egui::Ui,
-    settings: &mut GameSettings,
-    commands: &mut Commands,
-    mut dirty: Local<bool>,
-) {
+/// The controls edit `settings`, the caller's copy. Once the caller writes a
+/// change back, it takes effect and saves itself, as [`crate::settings`]
+/// describes.
+fn render_settings_menu(ui: &mut egui::Ui, settings: &mut GameSettings, commands: &mut Commands) {
     ui.vertical_centered(|ui| {
         ui.heading("SETTINGS");
         ui.add_space(20.0);
@@ -124,33 +119,18 @@ fn render_settings_menu(
         .spacing([40.0, 10.0])
         .show(ui, |ui| {
             ui.label("Field of View:");
-            if ui
-                .add(egui::Slider::new(&mut settings.fov, 45.0..=120.0).suffix("°"))
-                .changed()
-            {
-                *dirty = true;
-            }
+            ui.add(egui::Slider::new(&mut settings.fov, 45.0..=120.0).suffix("°"));
             ui.end_row();
 
             ui.label("Mouse Sensitivity:");
-            if ui
-                .add(egui::Slider::new(
-                    &mut settings.mouse_sensitivity,
-                    0.1..=5.0,
-                ))
-                .changed()
-            {
-                *dirty = true;
-            }
+            ui.add(egui::Slider::new(
+                &mut settings.mouse_sensitivity,
+                0.1..=5.0,
+            ));
             ui.end_row();
 
             ui.label("Master Volume:");
-            if ui
-                .add(egui::Slider::new(&mut settings.master_volume, 0.0..=100.0).suffix("%"))
-                .changed()
-            {
-                *dirty = true;
-            }
+            ui.add(egui::Slider::new(&mut settings.master_volume, 0.0..=100.0).suffix("%"));
             ui.end_row();
 
             let mode_text = match settings.window_mode.into() {
@@ -162,61 +142,34 @@ fn render_settings_menu(
             egui::ComboBox::from_id_salt("window_mode_combo")
                 .selected_text(mode_text)
                 .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_value(
-                            &mut settings.window_mode,
-                            WindowMode::Windowed.into(),
-                            "Windowed",
+                    ui.selectable_value(
+                        &mut settings.window_mode,
+                        WindowMode::Windowed.into(),
+                        "Windowed",
+                    );
+                    ui.selectable_value(
+                        &mut settings.window_mode,
+                        WindowMode::BorderlessFullscreen(MonitorSelection::Current).into(),
+                        "Borderless Fullscreen",
+                    );
+                    ui.selectable_value(
+                        &mut settings.window_mode,
+                        WindowMode::Fullscreen(
+                            MonitorSelection::Current,
+                            VideoModeSelection::Current,
                         )
-                        .changed()
-                    {
-                        *dirty = true;
-                    }
-                    if ui
-                        .selectable_value(
-                            &mut settings.window_mode,
-                            WindowMode::BorderlessFullscreen(MonitorSelection::Current).into(),
-                            "Borderless Fullscreen",
-                        )
-                        .changed()
-                    {
-                        *dirty = true;
-                    }
-                    if ui
-                        .selectable_value(
-                            &mut settings.window_mode,
-                            WindowMode::Fullscreen(
-                                MonitorSelection::Current,
-                                VideoModeSelection::Current,
-                            )
-                            .into(),
-                            "Exclusive Fullscreen",
-                        )
-                        .changed()
-                    {
-                        *dirty = true;
-                    }
+                        .into(),
+                        "Exclusive Fullscreen",
+                    );
                 });
             ui.end_row();
         });
 
     ui.add_space(30.0);
 
-    ui.horizontal(|ui| {
-        if ui.button("Back").clicked() {
-            commands.trigger(NavigateMenu(MenuState::Main));
-        }
-
-        // Push the save button to the far right
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_enabled_ui(*dirty, |ui| {
-                if ui.button("Save").clicked() {
-                    *dirty = false;
-                    commands.trigger(SaveSettings);
-                }
-            });
-        });
-    });
+    if ui.button("Back").clicked() {
+        commands.trigger(NavigateMenu(MenuState::Main));
+    }
 }
 
 /// Changes the menu's screen, and passes the cursor between the menu and

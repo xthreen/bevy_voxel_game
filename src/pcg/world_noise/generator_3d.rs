@@ -2,7 +2,9 @@
 
 use bevy_voxel_world::prelude::WorldVoxel;
 
-use crate::pcg::{BlockMaterial, ColumnData, Generator3D, NoiseValue3D, WorldNoise};
+use crate::pcg::{
+    BlockMaterial, ColumnData, Generator3D, NoiseValue3D, WORLD_MAX_Y, WORLD_MIN_Y, WorldNoise,
+};
 
 /// Makes the voxel at a position from its column's data and the 3D noises.
 ///
@@ -39,19 +41,22 @@ use crate::pcg::{BlockMaterial, ColumnData, Generator3D, NoiseValue3D, WorldNois
 /// - Cheese and meatballs together, without spaghetti, make it the second
 ///   ore.
 ///
-/// # The floor of the world
+/// # The edges of the world
 ///
-/// Below y = -255 every voxel is lava. That is the intended floor of the
-/// world, but the voxel lookup returns air for those heights before it
-/// calls this, so the lava doesn't show yet.
+/// Terrain exists from [`WORLD_MIN_Y`] to [`WORLD_MAX_Y`]. Every voxel below
+/// that is lava, the floor of the world, and every voxel above it is air.
+/// The lava shows wherever a cave reaches the bottom of the terrain.
 impl Generator3D<WorldVoxel<BlockMaterial>> for WorldNoise {
     fn generate_3d(
         &self,
         column_data: &ColumnData,
         ipos: bevy::math::IVec3,
     ) -> WorldVoxel<BlockMaterial> {
-        if ipos.y < -255 {
+        if ipos.y < WORLD_MIN_Y {
             return WorldVoxel::Solid(BlockMaterial::Lava);
+        }
+        if ipos.y > WORLD_MAX_Y {
+            return WorldVoxel::Air;
         }
 
         let pos = ipos.as_vec3();

@@ -40,7 +40,7 @@ pub struct WorldNoise {
     pub temperature: BiomeMap,
     /// Splits each climate into dry and wet biomes.
     pub humidity: BiomeMap,
-    /// Varies the biome within temperate climates, and is meant to pick
+    /// Varies the biome within temperate climates, and picks each column's
     /// ores.
     pub weirdness: BiomeMap,
 
