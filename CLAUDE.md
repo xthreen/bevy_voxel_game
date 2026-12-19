@@ -21,6 +21,8 @@ cargo doc --no-deps --document-private-items   # nearly every item is private
 
 There are no tests. The `dev` feature turns on `bevy/dynamic_linking` and must leave the mimalloc global allocator off (see the comment in `src/main.rs`).
 
+To see a change working in the running game, use the `run-gcd-voxel-game` skill (`.claude/skills/run-gcd-voxel-game/`). Its driver runs the game in a hidden desktop session, sends it keys and mouse input and saves screenshots, without opening a window on the user's desktop or touching their settings file.
+
 ## Architecture
 
 `main.rs` builds the app and adds `MainPlugin` (`lib.rs`), which registers `AppState { Loading, Ready }` and one plugin per module: asset loading (`bevy_asset_loader`, moves the state to `Ready`), UI (egui menus, terrain config panel, debug overlays, compass), voxel world, environment, fly camera, and settings.
